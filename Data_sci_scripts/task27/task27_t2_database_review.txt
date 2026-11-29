@@ -1,0 +1,17 @@
+AquaBlend | Task 27 | T2 database and MILP input review
+Reading guide for the team
+
+On GitHub
+Open task27_t2_database_review.md on the Task 27 branch. Select Preview if
+you see the Markdown source. Both charts appear within the report when the
+images folder is committed beside the Markdown file.
+
+From a ZIP
+Extract the whole ZIP. Keep the images folder beside the Markdown file.
+Open the .md file in VS Code and press Ctrl+Shift+V to preview the report.
+
+Feedback
+Please check Section 4 against how the Optimisation team prepares a scenario.
+Does it correctly explain where source values and zone demand come from?
+Section 5 explains why I proposed Yering and Maroondah for the pilot.
+Please include the section number with any suggested change.
