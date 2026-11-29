@@ -1,63 +1,26 @@
 """
-FULL STANDALONE script to repair and clean wmis_batch1.csv.
+Standalone WMIS Batch 1 data repair and cleaning script.
 
-This is self-contained - it does NOT require clean_water_quality.py or
-any other file from this project. Only pandas/openpyxl (both standard
-data-science packages) are needed.
+Purpose:
+Repairs structural inconsistencies in the raw WMIS Batch 1 dataset
+and transforms the records into the standard Final_Data schema.
 
-Produces the Supabase target schema:
+Processing:
+1. Identifies and repairs records with missing fields and shifted columns.
+2. Checks repaired records against expected datasource and parameter values.
+3. Converts long-format water-quality observations into wide format.
+4. Standardises measurement dates and source information.
 
-    source_id, source_name, source_type, capacity_ml,
-    measurement_datetime, cost_per_ml, ph, alkalinity, turbidity,
-    water_temperature, colour
+Target schema:
+source_id, source_name, source_type, capacity_ml, measurement_datetime,
+cost_per_ml, ph, alkalinity, turbidity, water_temperature, colour.
 
-STEP 1 - REPAIR (specific to wmis_batch1.csv)
------------------------------------------------
-wmis_batch1.csv has a raw data corruption: for 34 of its 52 stations,
-one or two fields are missing mid-row in the source file, silently
-shifting every value after that point left by 1 or 2 columns.
+Data limitations:
+- Missing station names and quality codes cannot always be recovered.
+- capacity_ml and cost_per_ml remain empty where source values are unavailable.
 
-  Pattern A (122,808 rows / 36 stations, e.g. station 227200):
-    'station_name' is missing entirely, so what should be in
-    'parameter' lands in 'station_name', what should be in
-    'variable_code' lands in 'parameter', and so on - everything one
-    column left of where it belongs.
-
-  Pattern B (8,041 rows / 2 stations, e.g. station 226402):
-    'station_name' is present and correct, but BOTH 'parameter' and
-    'variable_code' are missing, shifting everything from 'datasource'
-    onward two columns left instead of one.
-
-Both patterns are detected by checking which column an unmistakably
-parameter-like value (pH / Turbidity / Water Temperature / Salinity
-(EC) / Streamflow / Stream Water Level / Alkalinity) has landed in,
-and the repair is confirmed by checking that 'datasource' is 'WQ' for
-every row afterward (it wasn't, before the fix).
-
-NOT recoverable: for the 36 Pattern-A stations, the real station_name
-was dropped from the source file entirely and doesn't exist anywhere
-else in the file, so source_name/source_type are left blank for those
-rows (24,854 of them). Pattern-B's quality_code has nowhere left to
-shift into and is also left blank for those 8,041 rows.
-
-STEP 2 - CLEAN (same logic as the general-purpose cleaning script)
----------------------------------------------------------------------
-After repair, the file is in normal long/tidy format (one row per
-station+parameter+date) and is pivoted into the wide target schema:
-only ph, turbidity, water_temperature, alkalinity, colour are kept
-(Streamflow, Stream Water Level, Salinity (EC) have no column in this
-schema and are dropped). source_type is inferred from keywords in
-source_name (River/Creek/Drain/Lake/Reservoir, including the "R"
-abbreviation e.g. "MORWELL R"), formatted as "Surface Water (X)".
-capacity_ml and cost_per_ml have no source in this raw file and are
-always blank. measurement_datetime is normalised to YYYY/MM/DD.
-
-USAGE
------
-    python3 clean_wmis_batch1_standalone.py wmis_batch1.csv [--out OUTPUT.csv]
-
-If --out is omitted, output is written next to the input as
-<input_stem>_cleaned.csv
+Usage:
+python clean_wmis_batch1_standalone.py wmis_batch1.csv [--out OUTPUT.csv]
 """
 
 import argparse
