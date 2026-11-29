@@ -1,10 +1,8 @@
 AquaBlend Task 27 – Reading guide
 
-I reviewed the T2 data to see what we can reuse and where the MILP inputs came from.
+Open task27_t2_database_review.md in this folder to read my review and see both charts.
 
-On GitHub, open task27_t2_database_review.md to read the report and see both charts. If you downloaded the ZIP, extract it first and keep the images folder beside the report.
-
-I’d appreciate a check on Section 4. Have I understood where the model gets its source values and how demand is set for each zone? Section 5 explains why I proposed Yering and Maroondah for the pilot.
+I’d appreciate feedback on Section 4. Have I understood where the MILP gets its source data and how demand is set for each zone? Section 5 explains why I proposed Yering and Maroondah for the pilot.
 
 Thanks,
 Jahan
