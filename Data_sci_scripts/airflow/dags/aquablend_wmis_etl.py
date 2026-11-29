@@ -1,7 +1,7 @@
 """AquaBlend WMIS ETL orchestration DAG.
 
 Coordinates WMIS extraction, cleaning, validation, and loading into Supabase
-using the project files stored under ``Data_sci_scripts``.
+using the project files stored under "Data_sci_scripts".
 """
 
 import pendulum

@@ -1,7 +1,7 @@
 """Prepare the WMIS extraction notebook for Airflow execution.
 
 Creates a runtime notebook with Docker output paths and a Papermill
-``parameters`` tag on the START_TIME/END_TIME configuration cell.
+"parameters" tag on the START_TIME/END_TIME configuration cell.
 """
 
 from __future__ import annotations
