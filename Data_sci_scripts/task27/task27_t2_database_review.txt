@@ -1,8 +1,0 @@
-AquaBlend Task 27 – Reading guide
-
-Open task27_t2_database_review.md in this folder to read my review and see both charts.
-
-I’d appreciate feedback on Section 4. Have I understood where the MILP gets its source data and how demand is set for each zone? Section 5 explains why I proposed Yering and Maroondah for the pilot.
-
-Thanks,
-Jahan
