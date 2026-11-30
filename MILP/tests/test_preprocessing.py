@@ -1,3 +1,4 @@
+import json
 import sys
 from pathlib import Path
 from dataclasses import replace
@@ -283,3 +284,34 @@ def test_scenario_without_treatment_data(toy_parameters):
     assert toy_parameters.removal_max_fraction == {}
     assert toy_parameters.removal_fixed_cost == {}
     assert toy_parameters.removal_unit_cost == {}
+
+
+def test_disabled_removal_process_is_not_mapped(tmp_path):
+    """A process with "enabled": false is dropped on load and never reaches ModelParameters."""
+    toy_path = Path(__file__).resolve().parents[1] / "config" / "scenarios" / "toy_scenario.json"
+    config = json.loads(toy_path.read_text())
+    config["network"]["plants"][0]["removal_processes"] = [
+        {
+            "process_id": "uv",
+            "enabled": False,
+            "fixed_cost_per_day": 50.0,
+            "acts_on": {"turbidity": {"max_removal_fraction": 0.9, "unit_cost": 0.05}},
+        },
+        {
+            "process_id": "sedimentation",
+            "fixed_cost_per_day": 100.0,
+            "acts_on": {"turbidity": {"max_removal_fraction": 0.5, "unit_cost": 0.10}},
+        },
+    ]
+    scenario_path = tmp_path / "scenario.json"
+    scenario_path.write_text(json.dumps(config))
+
+    p = preprocess_scenario(load_scenario(scenario_path))
+
+    assert p.removal_processes_by_plant["facility_1"] == ("sedimentation",)
+    assert p.removal_process_order["facility_1", "turbidity"] == ("sedimentation",)
+    # Stage numbering skips the disabled process.
+    assert p.removal_stage_index == {("facility_1", "sedimentation", "turbidity"): 1}
+    assert p.removal_stage_count["facility_1", "turbidity"] == 1
+    for mapping in (p.removal_fixed_cost, p.removal_max_fraction, p.removal_unit_cost):
+        assert all("uv" not in key for key in mapping)
