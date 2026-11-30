@@ -127,4 +127,4 @@ This document is based on:
 - Aggregate counts grouped by `source_type`.
 - Aggregate missing-value counts for the listed measurement and cost columns.
 
-Descriptions of business meaning and units are provisional where they cannot be established from the supplied schema and profiling output. Confirm them with the project data owner before treating them as formal definitions.
+
