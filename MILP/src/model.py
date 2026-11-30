@@ -1,10 +1,7 @@
-"""Build the AquaBlend deterministic network MILP with Pyomo.
+"""Build and solve the AquaBlend network MILP using Pyomo and HiGHS.
 
-The model is assembled from the canonical :class:`ModelParameters` produced by
-``src.preprocessing``.  Sets are defined first, followed by decision variables,
-constraints, and the total-cost objective. The solver integration is maintained
-in the stacked solver contribution; this file establishes the shared model
-components and their construction order.
+The model consumes validated ModelParameters from preprocessing.
+Sets, variables, constraints and the objective are constructed separately.
 
 The shared decision variables are:
 
@@ -57,14 +54,16 @@ def define_sets(m: pyo.ConcreteModel, p: ModelParameters) -> None:
     # Plant-process pairs (t, r), containing only the removal processes installed at each plant.
     m.TR = pyo.Set(
         dimen=2,
-        initialize={(t, r) for t in p.plant_ids for r in p.plant_removal_processes[t]},
+        initialize={
+            (t, r) for t in p.plant_ids for r in p.removal_processes_by_plant[t]
+        },
     )
     # Plant-process-quality triples (t, r, p) for which a treatment stage is defined.
     # Preprocessing determines each process's stage number through removal_stage_index[(t, r, p)].
     m.TRP = pyo.Set(dimen=3, initialize=p.removal_stage_index.keys())
 
     # Plant-quality-stage triples (t, p, i) used to track contaminant loads.
-    # Stage 0 represents the untreated inlet; stages 1 through final_stage
+    # Stage 0 represents the untreated inlet; stages 1 through removal_stage_count
     # represent the loads after each successive removal process.
     m.TPI = pyo.Set(
         dimen=3,
@@ -72,7 +71,7 @@ def define_sets(m: pyo.ConcreteModel, p: ModelParameters) -> None:
             (t, quality, i)
             for t in p.plant_ids
             for quality in p.quality_parameter_ids
-            for i in range(p.final_stage[t, quality] + 1)
+            for i in range(p.removal_stage_count[t, quality] + 1)
         ],
     )
 
@@ -138,7 +137,7 @@ def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
 
     m.inlet_quality_load = pyo.Expression(m.T, m.P, rule=inlet_quality_load_rule)
 
-    # Meet the demand at each zone, if any incoming arcs exist
+    # Satisfy each zone's demand; positive demand without incoming arcs is infeasible
     def demand_satisfaction_rule(model: pyo.ConcreteModel, zone_id: str):
         incoming_arcs = incoming_to_zone[zone_id]
 
@@ -259,28 +258,24 @@ def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
 
     # The incoming blend must be within plant-specific inlet limits (eq. 10)
     # Plants with no incoming arcs have no inlet blend to check
-    def inlet_quality_lower_rule(model, t, quality):
-        if not incoming_to_plant[t]:
+    def inlet_quality_lower_rule(model, plant_id, quality):
+        if not incoming_to_plant[plant_id]:
             return pyo.Constraint.Skip
         return (
-            model.inlet_quality_load[t, quality]
-            >= p.inlet_quality_lower_bound[t, quality] * model.plant_inflow[t]
+            model.inlet_quality_load[plant_id, quality]
+            >= p.inlet_quality_lb[plant_id, quality] * model.plant_inflow[plant_id]
         )
 
-    def inlet_quality_upper_rule(model, t, quality):
-        if not incoming_to_plant[t]:
+    def inlet_quality_upper_rule(model, plant_id, quality):
+        if not incoming_to_plant[plant_id]:
             return pyo.Constraint.Skip
         return (
-            model.inlet_quality_load[t, quality]
-            <= p.inlet_quality_upper_bound[t, quality] * model.plant_inflow[t]
+            model.inlet_quality_load[plant_id, quality]
+            <= p.inlet_quality_ub[plant_id, quality] * model.plant_inflow[plant_id]
         )
 
-    m.inlet_quality_lower_bound = pyo.Constraint(
-        m.T, m.P, rule=inlet_quality_lower_rule
-    )
-    m.inlet_quality_upper_bound = pyo.Constraint(
-        m.T, m.P, rule=inlet_quality_upper_rule
-    )
+    m.inlet_quality_lb = pyo.Constraint(m.T, m.P, rule=inlet_quality_lower_rule)
+    m.inlet_quality_ub = pyo.Constraint(m.T, m.P, rule=inlet_quality_upper_rule)
 
     # Stage 0: the untreated inlet quality load (before removal) (eq. 12)
     def initial_quality_load_rule(model, plant_id, quality):
@@ -291,40 +286,42 @@ def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
     m.initial_quality_load = pyo.Constraint(m.T, m.P, rule=initial_quality_load_rule)
 
     # Each removal stage reduces the load remaining from the prior stage (eq. 13)
-    def removal_load_balance_rule(model, t, r, quality):
-        stage = p.removal_stage_index[t, r, quality]
+    def removal_load_balance_rule(model, plant_id, process_id, quality):
+        stage = p.removal_stage_index[plant_id, process_id, quality]
         return (
-            model.l[t, quality, stage]
-            == model.l[t, quality, stage - 1] - model.e[t, r, quality]
+            model.l[plant_id, quality, stage]
+            == model.l[plant_id, quality, stage - 1]
+            - model.e[plant_id, process_id, quality]
         )
 
     m.removal_load_balance = pyo.Constraint(m.TRP, rule=removal_load_balance_rule)
 
     # The removal capability of each process is limited by the remaining load and
     # the process's maximum removal fraction (eq. 14)
-    def removal_capability_rule(model, t, r, quality):
-        i = p.removal_stage_index[t, r, quality]
+    def removal_capability_rule(model, plant_id, process_id, quality):
+        i = p.removal_stage_index[plant_id, process_id, quality]
         return (
-            model.e[t, r, quality]
-            <= p.removal_max_fraction[t, r, quality] * model.l[t, quality, i - 1]
+            model.e[plant_id, process_id, quality]
+            <= p.removal_max_fraction[plant_id, process_id, quality]
+            * model.l[plant_id, quality, i - 1]
         )
 
     m.removal_capability = pyo.Constraint(m.TRP, rule=removal_capability_rule)
 
     # Inactive processes remove nothing; active removal has a big-M bound (eq. 15)
-    def removal_activation_rule(model, t, r, quality):
+    def removal_activation_rule(model, plant_id, process_id, quality):
         return (
-            model.e[t, r, quality]
-            <= p.removal_max_fraction[t, r, quality]
-            * p.inlet_quality_upper_bound[t, quality]
-            * p.plant_max_throughput[t]
-            * model.sigma[t, r]
+            model.e[plant_id, process_id, quality]
+            <= p.removal_max_fraction[plant_id, process_id, quality]
+            * p.inlet_quality_ub[plant_id, quality]
+            * p.plant_max_throughput[plant_id]
+            * model.sigma[plant_id, process_id]
         )
 
     m.removal_activation = pyo.Constraint(m.TRP, rule=removal_activation_rule)
 
-    # Apply regulatory quality limits after the final removal stage (eq. 22)
-    # Chemical dosing will later add stage n_tp + 1
+    # Removal only: enforce outlet limits after the last removal stage (eq. 22)
+    # Chemical dosing will later introduce stage n_tp + 1
     def quality_lower_bound_rule(model, plant_id, quality):
         stage = p.removal_stage_count[plant_id, quality]
         return (
@@ -381,12 +378,14 @@ def set_objective(m: pyo.ConcreteModel, p: ModelParameters) -> None:
     )
 
     removal_activation_cost = pyo.quicksum(
-        p.removal_fixed_cost[t, r] * m.sigma[t, r] for t, r in m.TR
+        p.removal_fixed_cost[plant_id, process_id] * m.sigma[plant_id, process_id]
+        for plant_id, process_id in m.TR
     )
 
     removal_load_cost = pyo.quicksum(
-        p.removal_unit_cost[t, r, quality] * m.e[t, r, quality]
-        for t, r, quality in m.TRP
+        p.removal_unit_cost[plant_id, process_id, quality]
+        * m.e[plant_id, process_id, quality]
+        for plant_id, process_id, quality in m.TRP
     )
 
     m.total_cost = pyo.Objective(
