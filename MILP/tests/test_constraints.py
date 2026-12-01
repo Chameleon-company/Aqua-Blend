@@ -675,12 +675,12 @@ def _uniform_ph(
         without_removal(parameters),
         quality_parameter_ids=(PH_PARAMETER,),
         source_quality={
-            (source_id, PH_PARAMETER): 10.0**-source_ph
+            (source_id, PH_PARAMETER): 10.0 ** (9 - source_ph)
             for source_id in parameters.source_ids
         },
         # pH and hydrogen-ion concentration have an inverse relationship.
-        quality_lower_bound={PH_PARAMETER: 10.0**-upper_ph},
-        quality_upper_bound={PH_PARAMETER: 10.0**-lower_ph},
+        quality_lower_bound={PH_PARAMETER: 10.0 ** (9 - upper_ph)},
+        quality_upper_bound={PH_PARAMETER: 10.0 ** (9 - lower_ph)},
         inlet_quality_lb={(t, PH_PARAMETER): 0.0 for t in parameters.plant_ids},
         inlet_quality_ub={(t, PH_PARAMETER): 1e12 for t in parameters.plant_ids},
         removal_process_order={(t, PH_PARAMETER): () for t in parameters.plant_ids},

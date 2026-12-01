@@ -238,7 +238,7 @@ def test_objective_uses_all_six_cost_components(
     model.a["source_1"].set_value(10.0)
     model.a["source_2"].set_value(20.0)
     model.alpha["source_1"].set_value(1)
-    model.alpha["source_2"].set_value(0)
+    model.alpha["source_2"].set_value(1)
     model.beta["plant_1"].set_value(1)
     model.b["source_1", "plant_1"].set_value(10.0)
     model.b["source_2", "plant_1"].set_value(20.0)
