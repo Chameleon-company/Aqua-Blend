@@ -476,11 +476,13 @@ def set_objective(m: pyo.ConcreteModel, p: ModelParameters) -> None:
         for source_id, plant_id in m.ST
     )
 
+    # Cost of activating a removal process
     removal_activation_cost = pyo.quicksum(
         p.removal_fixed_cost[plant_id, process_id] * m.sigma[plant_id, process_id]
         for plant_id, process_id in m.TR
     )
 
+    # Cost of the load removed by each process, for each quality parameter
     removal_load_cost = pyo.quicksum(
         p.removal_unit_cost[plant_id, process_id, quality]
         * m.e[plant_id, process_id, quality]
