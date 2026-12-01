@@ -47,6 +47,49 @@ The intended end-to-end workflow consists of:
 
 The system is under active development, and some functionality remains to be implemented or integrated.
 
+## MILP Regression Testing
+
+The MILP regression test suite can be executed from the
+repository root using the pytest configuration.
+
+### Environment Setup (macOS/Linux)
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r MILP/requirements-dev.txt
+```
+
+### Running Regression Tests
+
+From the repository root, run:
+
+```bash
+python -m pytest MILP/tests -v -rx
+```
+
+### Generating Regression Test Evidence
+
+To generate a machine-readable test report, run:
+
+```bash
+python -m pytest MILP/tests -v -rx --junitxml=milp-test-results.xml
+```
+
+The report records test outcomes for regression verification.
+
+### Verified Baseline
+
+- Python: 3.12.6
+- pytest: 9.2.0
+- Passed: 130
+- Expected failures: 1
+- Unexpected failures: 0
+
+The existing expected failure relates to numerical solver
+tolerances for high-pH values. Test counts may change as
+the project develops.
+
 ## Contributing
 
 Development takes place in the main repository, Chameleon-company/Aqua-Blend, using feature branches and pull requests into master.

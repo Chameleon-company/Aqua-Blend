@@ -1,1 +1,14 @@
 .DS_Store
+
+# Python virtual environment
+.venv/
+
+# Python generated files
+__pycache__/
+*.pyc
+
+# Pytest cache
+.pytest_cache/
+
+# Generated regression test report
+milp-test-results.xml
