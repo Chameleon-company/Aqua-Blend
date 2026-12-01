@@ -8,18 +8,17 @@ Tests cover:
 - Optimal removal plan: verify the minimum cost of $246/day.
 - Alternative removal plan: verify the R2 + R3 cost of $314/day.
 
-These tests supply ModelParameters-style values directly, without testing data
-loading or preprocessing.
+Inputs are provided directly as ModelParameters, bypassing data loading
+and preprocessing.
 
 Run from MILP/: python -m pytest tests/test_removal_hand_worked.py -v
 """
-
-from types import SimpleNamespace
 
 import pyomo.environ as pyo
 import pytest
 from pyomo.opt import TerminationCondition
 from src.model import build_model
+from src.preprocessing import ModelParameters
 
 # (plant, process, quality): removal quantities are given rather than optimised
 FIXED_REMOVAL = {
@@ -61,9 +60,9 @@ OPTIMAL_LOADS = {
 }
 
 
-def example_parameters():
+def example_parameters() -> ModelParameters:
     """Build the shared input scenario with stage indices already resolved."""
-    return SimpleNamespace(
+    return ModelParameters(
         scenario_id="hand_worked_removal_example",
         source_ids=("S",),
         plant_ids=("T",),
@@ -132,6 +131,11 @@ def example_parameters():
             ("T", "R1", "alkalinity"): 1.0,
             ("T", "R3", "alkalinity"): 4.0,
         },
+        quality_units={
+            "turbidity": "NTU",
+            "alkalinity": "mg/L CaCO3",
+        },
+        warnings=(),
     )
 
 
