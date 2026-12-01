@@ -92,15 +92,12 @@ def define_variables(m: pyo.ConcreteModel) -> None:
     m.delta = pyo.Var(m.TZ, domain=pyo.Binary)
     m.c = pyo.Var(m.TZ, domain=pyo.NonNegativeReals)
 
-    m.sigma = pyo.Var(
-        m.TR, domain=pyo.Binary
-    )  # Whether removal process r is active at plant t
-    m.e = pyo.Var(
-        m.TRP, domain=pyo.NonNegativeReals
-    )  # Contaminant load removed by process r for parameter p
-    m.l = pyo.Var(
-        m.TPI, domain=pyo.NonNegativeReals
-    )  # Contaminant load remaining after stage i
+    # Whether removal process r is active at plant t
+    m.sigma = pyo.Var(m.TR, domain=pyo.Binary)
+    # Contaminant load removed by process r for parameter p
+    m.e = pyo.Var(m.TRP, domain=pyo.NonNegativeReals)
+    # Contaminant load remaining after stage i
+    m.l = pyo.Var(m.TPI, domain=pyo.NonNegativeReals)
 
 
 def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
@@ -122,23 +119,11 @@ def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
         outgoing_from_plant[plant_id].append(arc)
         incoming_to_zone[zone_id].append(arc)
 
-    # Total volume of water entering each plant
-    def plant_inflow_rule(model, plant_id):
-        return pyo.quicksum(model.b[arc] for arc in incoming_to_plant[plant_id])
-
-    m.plant_inflow = pyo.Expression(m.T, rule=plant_inflow_rule)
-
-    # Quality load entering each plant for each parameter
-    def inlet_quality_load_rule(model, plant_id, quality):
-        return pyo.quicksum(
-            p.source_quality[source_id, quality] * model.b[source_id, plant_id]
-            for source_id, _ in incoming_to_plant[plant_id]
-        )
-
-    m.inlet_quality_load = pyo.Expression(m.T, m.P, rule=inlet_quality_load_rule)
-
-    # Satisfy each zone's demand; positive demand without incoming arcs is infeasible
-    def demand_satisfaction_rule(model: pyo.ConcreteModel, zone_id: str):
+    # Satisfy each zone's demand - positive demand without incoming arcs is infeasible
+    def demand_satisfaction_rule(
+        model: pyo.ConcreteModel,
+        zone_id: str,
+    ):
         incoming_arcs = incoming_to_zone[zone_id]
 
         if not incoming_arcs:
@@ -150,53 +135,118 @@ def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
 
         return incoming_flow >= p.demand_by_zone[zone_id]
 
-    m.demand_satisfaction = pyo.Constraint(m.Z, rule=demand_satisfaction_rule)
+    m.demand_satisfaction = pyo.Constraint(
+        m.Z,
+        rule=demand_satisfaction_rule,
+    )
 
     # A source's withdrawal limits apply when that source is active
-    def source_min_withdrawal_rule(model: pyo.ConcreteModel, source_id: str):
+    def source_min_withdrawal_rule(
+        model: pyo.ConcreteModel,
+        source_id: str,
+    ):
         return (
             model.a[source_id]
             >= p.source_min_withdrawal[source_id] * model.alpha[source_id]
         )
 
-    m.source_min_withdrawal = pyo.Constraint(m.S, rule=source_min_withdrawal_rule)
+    m.source_min_withdrawal = pyo.Constraint(
+        m.S,
+        rule=source_min_withdrawal_rule,
+    )
 
-    def source_max_withdrawal_rule(model: pyo.ConcreteModel, source_id: str):
+    def source_max_withdrawal_rule(
+        model: pyo.ConcreteModel,
+        source_id: str,
+    ):
         return (
             model.a[source_id]
             <= p.source_max_withdrawal[source_id] * model.alpha[source_id]
         )
 
-    m.source_max_withdrawal = pyo.Constraint(m.S, rule=source_max_withdrawal_rule)
+    m.source_max_withdrawal = pyo.Constraint(
+        m.S,
+        rule=source_max_withdrawal_rule,
+    )
 
     # All water withdrawn from a source must enter its outgoing links
-    def source_flow_balance_rule(model: pyo.ConcreteModel, source_id: str):
+    def source_flow_balance_rule(
+        model: pyo.ConcreteModel,
+        source_id: str,
+    ):
         outgoing_arcs = outgoing_from_source[source_id]
         outgoing_flow = pyo.quicksum(model.b[arc] for arc in outgoing_arcs)
 
         return model.a[source_id] == outgoing_flow
 
-    m.source_flow_balance = pyo.Constraint(m.S, rule=source_flow_balance_rule)
+    m.source_flow_balance = pyo.Constraint(
+        m.S,
+        rule=source_flow_balance_rule,
+    )
+
+    # Total volume of water entering each plant
+    def plant_inflow_rule(
+        model,
+        plant_id,
+    ):
+        return pyo.quicksum(model.b[arc] for arc in incoming_to_plant[plant_id])
+
+    m.plant_inflow = pyo.Expression(
+        m.T,
+        rule=plant_inflow_rule,
+    )
+
+    # Quality load entering each plant for each parameter
+    def inlet_quality_load_rule(
+        model,
+        plant_id,
+        quality,
+    ):
+        return pyo.quicksum(
+            p.source_quality[source_id, quality] * model.b[source_id, plant_id]
+            for source_id, _ in incoming_to_plant[plant_id]
+        )
+
+    m.inlet_quality_load = pyo.Expression(
+        m.T,
+        m.P,
+        rule=inlet_quality_load_rule,
+    )
 
     # A plant's throughput limits apply when that plant is active
-    def plant_min_throughput_rule(model: pyo.ConcreteModel, plant_id: str):
+    def plant_min_throughput_rule(
+        model: pyo.ConcreteModel,
+        plant_id: str,
+    ):
         return (
             model.plant_inflow[plant_id]
             >= p.plant_min_throughput[plant_id] * model.beta[plant_id]
         )
 
-    m.plant_min_throughput = pyo.Constraint(m.T, rule=plant_min_throughput_rule)
+    m.plant_min_throughput = pyo.Constraint(
+        m.T,
+        rule=plant_min_throughput_rule,
+    )
 
-    def plant_max_throughput_rule(model: pyo.ConcreteModel, plant_id: str):
+    def plant_max_throughput_rule(
+        model: pyo.ConcreteModel,
+        plant_id: str,
+    ):
         return (
             model.plant_inflow[plant_id]
             <= p.plant_max_throughput[plant_id] * model.beta[plant_id]
         )
 
-    m.plant_max_throughput = pyo.Constraint(m.T, rule=plant_max_throughput_rule)
+    m.plant_max_throughput = pyo.Constraint(
+        m.T,
+        rule=plant_max_throughput_rule,
+    )
 
     # Total inflow equals total outflow at each connected plant
-    def plant_flow_balance_rule(model: pyo.ConcreteModel, plant_id: str):
+    def plant_flow_balance_rule(
+        model: pyo.ConcreteModel,
+        plant_id: str,
+    ):
         incoming_arcs = incoming_to_plant[plant_id]
         outgoing_arcs = outgoing_from_plant[plant_id]
 
@@ -207,11 +257,16 @@ def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
 
         return model.plant_inflow[plant_id] == outflow
 
-    m.plant_flow_balance = pyo.Constraint(m.T, rule=plant_flow_balance_rule)
+    m.plant_flow_balance = pyo.Constraint(
+        m.T,
+        rule=plant_flow_balance_rule,
+    )
 
     # Link flow cannot exceed capacity and requires link activation
     def source_plant_link_capacity_rule(
-        model: pyo.ConcreteModel, source_id: str, plant_id: str
+        model: pyo.ConcreteModel,
+        source_id: str,
+        plant_id: str,
     ):
         return (
             model.b[source_id, plant_id]
@@ -220,11 +275,14 @@ def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
         )
 
     m.source_plant_link_capacity = pyo.Constraint(
-        m.ST, rule=source_plant_link_capacity_rule
+        m.ST,
+        rule=source_plant_link_capacity_rule,
     )
 
     def plant_zone_link_capacity_rule(
-        model: pyo.ConcreteModel, plant_id: str, zone_id: str
+        model: pyo.ConcreteModel,
+        plant_id: str,
+        zone_id: str,
     ):
         return (
             model.c[plant_id, zone_id]
@@ -233,7 +291,8 @@ def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
         )
 
     m.plant_zone_link_capacity = pyo.Constraint(
-        m.TZ, rule=plant_zone_link_capacity_rule
+        m.TZ,
+        rule=plant_zone_link_capacity_rule,
     )
 
     # An active link requires its upstream source or plant to be active
@@ -244,10 +303,15 @@ def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
     ):
         return model.gamma[source_id, plant_id] <= model.alpha[source_id]
 
-    m.source_link_activation = pyo.Constraint(m.ST, rule=source_link_activation_rule)
+    m.source_link_activation = pyo.Constraint(
+        m.ST,
+        rule=source_link_activation_rule,
+    )
 
     def plant_link_activation_rule(
-        model: pyo.ConcreteModel, plant_id: str, zone_id: str
+        model: pyo.ConcreteModel,
+        plant_id: str,
+        zone_id: str,
     ):
         return model.delta[plant_id, zone_id] <= model.beta[plant_id]
 
@@ -258,7 +322,11 @@ def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
 
     # The incoming blend must be within plant-specific inlet limits (eq. 10)
     # Plants with no incoming arcs have no inlet blend to check
-    def inlet_quality_lower_rule(model, plant_id, quality):
+    def inlet_quality_lower_rule(
+        model,
+        plant_id,
+        quality,
+    ):
         if not incoming_to_plant[plant_id]:
             return pyo.Constraint.Skip
         return (
@@ -266,7 +334,11 @@ def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
             >= p.inlet_quality_lb[plant_id, quality] * model.plant_inflow[plant_id]
         )
 
-    def inlet_quality_upper_rule(model, plant_id, quality):
+    def inlet_quality_upper_rule(
+        model,
+        plant_id,
+        quality,
+    ):
         if not incoming_to_plant[plant_id]:
             return pyo.Constraint.Skip
         return (
@@ -278,7 +350,11 @@ def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
     m.inlet_quality_ub = pyo.Constraint(m.T, m.P, rule=inlet_quality_upper_rule)
 
     # Stage 0: the untreated inlet quality load (before removal) (eq. 12)
-    def initial_quality_load_rule(model, plant_id, quality):
+    def initial_quality_load_rule(
+        model,
+        plant_id,
+        quality,
+    ):
         return (
             model.l[plant_id, quality, 0] == model.inlet_quality_load[plant_id, quality]
         )
@@ -286,7 +362,12 @@ def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
     m.initial_quality_load = pyo.Constraint(m.T, m.P, rule=initial_quality_load_rule)
 
     # Each removal stage reduces the load remaining from the prior stage (eq. 13)
-    def removal_load_balance_rule(model, plant_id, process_id, quality):
+    def removal_load_balance_rule(
+        model,
+        plant_id,
+        process_id,
+        quality,
+    ):
         stage = p.removal_stage_index[plant_id, process_id, quality]
         return (
             model.l[plant_id, quality, stage]
@@ -298,7 +379,12 @@ def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
 
     # The removal capability of each process is limited by the remaining load and
     # the process's maximum removal fraction (eq. 14)
-    def removal_capability_rule(model, plant_id, process_id, quality):
+    def removal_capability_rule(
+        model,
+        plant_id,
+        process_id,
+        quality,
+    ):
         i = p.removal_stage_index[plant_id, process_id, quality]
         return (
             model.e[plant_id, process_id, quality]
@@ -309,7 +395,12 @@ def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
     m.removal_capability = pyo.Constraint(m.TRP, rule=removal_capability_rule)
 
     # Inactive processes remove nothing; active removal has a big-M bound (eq. 15)
-    def removal_activation_rule(model, plant_id, process_id, quality):
+    def removal_activation_rule(
+        model,
+        plant_id,
+        process_id,
+        quality,
+    ):
         return (
             model.e[plant_id, process_id, quality]
             <= p.removal_max_fraction[plant_id, process_id, quality]
@@ -322,7 +413,11 @@ def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
 
     # Removal only: enforce outlet limits after the last removal stage (eq. 22)
     # Chemical dosing will later introduce stage n_tp + 1
-    def quality_lower_bound_rule(model, plant_id, quality):
+    def quality_lower_bound_rule(
+        model,
+        plant_id,
+        quality,
+    ):
         stage = p.removal_stage_count[plant_id, quality]
         return (
             model.l[plant_id, quality, stage]
@@ -331,7 +426,11 @@ def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
 
     m.quality_lower_bound = pyo.Constraint(m.T, m.P, rule=quality_lower_bound_rule)
 
-    def quality_upper_bound_rule(model, plant_id, quality):
+    def quality_upper_bound_rule(
+        model,
+        plant_id,
+        quality,
+    ):
         stage = p.removal_stage_count[plant_id, quality]
         return (
             model.l[plant_id, quality, stage]

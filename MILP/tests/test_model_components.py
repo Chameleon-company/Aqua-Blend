@@ -235,20 +235,20 @@ def test_objective_uses_all_six_cost_components(
     for variable in model.component_data_objects(pyo.Var):
         variable.set_value(0)
 
-    model.a["source_1"] = 10.0
-    model.a["source_2"] = 20.0
-    model.alpha["source_1"] = 1
-    model.alpha["source_2"] = 1
-    model.beta["plant_1"] = 1
-    model.b["source_1", "plant_1"] = 10.0
-    model.b["source_2", "plant_1"] = 20.0
-    model.sigma["plant_1", "sedimentation"] = 1
-    model.sigma["plant_1", "filtration"] = 1
-    model.e["plant_1", "sedimentation", "turbidity"] = 5.0
-    model.e["plant_1", "filtration", "turbidity"] = 2.0
+    model.a["source_1"].set_value(10.0)
+    model.a["source_2"].set_value(20.0)
+    model.alpha["source_1"].set_value(1)
+    model.alpha["source_2"].set_value(0)
+    model.beta["plant_1"].set_value(1)
+    model.b["source_1", "plant_1"].set_value(10.0)
+    model.b["source_2", "plant_1"].set_value(20.0)
+    model.sigma["plant_1", "sedimentation"].set_value(1)
+    model.sigma["plant_1", "filtration"].set_value(1)
+    model.e["plant_1", "sedimentation", "turbidity"].set_value(5.0)
+    model.e["plant_1", "filtration", "turbidity"].set_value(2.0)
 
     # Withdrawals 80 + source activation 300 + plant activation 50
-    # + plant treatment 15 + process activation 3 + removal 0.9.
+    # + plant treatment 15 + process activation 3 + removal 0.9
     assert pyo.value(model.total_cost) == pytest.approx(448.9)
 
 
@@ -260,8 +260,14 @@ def test_objective_supports_one_source_connected_to_multiple_plants(
         parameters,
         source_ids=("source_1",),
         plant_ids=("plant_1", "plant_2"),
-        source_plant_arcs=(("source_1", "plant_1"), ("source_1", "plant_2")),
-        plant_zone_arcs=(("plant_1", "zone_1"), ("plant_2", "zone_1")),
+        source_plant_arcs=(
+            ("source_1", "plant_1"),
+            ("source_1", "plant_2"),
+        ),
+        plant_zone_arcs=(
+            ("plant_1", "zone_1"),
+            ("plant_2", "zone_1"),
+        ),
         demand_by_zone={"zone_1": 15.0},
         source_fixed_cost={"source_1": 7.0},
         plant_fixed_cost={"plant_1": 0.0, "plant_2": 0.0},
@@ -304,7 +310,7 @@ def test_objective_supports_one_source_connected_to_multiple_plants(
     define_variables(model)
     set_objective(model, params)
 
-    # Removal terms are present but zero in this network-cost-only check.
+    # Removal terms are present but zero in this network-cost-only check
     for variable in model.component_data_objects(pyo.Var):
         variable.set_value(0)
     model.a["source_1"] = 15.0
@@ -314,7 +320,7 @@ def test_objective_supports_one_source_connected_to_multiple_plants(
     model.b["source_1", "plant_1"] = 10.0
     model.b["source_1", "plant_2"] = 5.0
 
-    # Withdrawal 30 + source activation 7 + treatment 10 + 15 = 62.
+    # Withdrawal 30 + source activation 7 + treatment 10 + 15 = 62
     assert pyo.value(model.total_cost) == pytest.approx(62.0)
 
 

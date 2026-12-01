@@ -96,13 +96,33 @@ def two_plant_parameters(parameters: ModelParameters) -> ModelParameters:
     return replace(
         parameters,
         plant_ids=("T1", "T2"),
-        source_plant_arcs=(("S1", "T1"), ("S1", "T2"), ("S2", "T1"), ("S2", "T2")),
-        plant_zone_arcs=(("T1", "Z1"), ("T2", "Z1")),
+        source_plant_arcs=(
+            ("S1", "T1"),
+            ("S1", "T2"),
+            ("S2", "T1"),
+            ("S2", "T2"),
+        ),
+        plant_zone_arcs=(
+            ("T1", "Z1"),
+            ("T2", "Z1"),
+        ),
         source_min_withdrawal={"S1": 0.0, "S2": 0.0},
-        plant_fixed_cost={"T1": 5.0, "T2": 5.0},
-        plant_unit_treatment_cost={"T1": 0.5, "T2": 0.5},
-        plant_min_throughput={"T1": 0.0, "T2": 0.0},
-        plant_max_throughput={"T1": 60.0, "T2": 60.0},
+        plant_fixed_cost={
+            "T1": 5.0,
+            "T2": 5.0,
+        },
+        plant_unit_treatment_cost={
+            "T1": 0.5,
+            "T2": 0.0,
+        },
+        plant_min_throughput={
+            "T1": 0.0,
+            "T2": 0.0,
+        },
+        plant_max_throughput={
+            "T1": 60.0,
+            "T2": 60.0,
+        },
         source_plant_link_capacity={
             ("S1", "T1"): 40.0,
             ("S1", "T2"): 40.0,
@@ -474,13 +494,11 @@ def test_plant_minimum_throughput_forces_oversupply(
     model, results = solve(params)
 
     assert results.solver.termination_condition == pyo.TerminationCondition.optimal
-
     inflow = sum(pyo.value(model.b[s, "T1"]) for s in model.S)
     delivered = pyo.value(model.c["T1", "Z1"])
-
-    assert inflow == pytest.approx(45.0)
-    assert delivered == pytest.approx(inflow)
-    assert delivered > params.demand_by_zone["Z1"]
+    assert inflow == pytest.approx(45.0), "the plant minimum is respected"
+    assert delivered == pytest.approx(inflow), "nothing is lost inside the plant"
+    assert delivered > parameters.demand_by_zone["Z1"], "the surplus is delivered"
 
 
 def test_flow_is_conserved_per_plant_not_network_wide(
@@ -583,7 +601,10 @@ def test_lower_quality_limits_apply_per_plant_not_network_wide(
     params = replace(
         params,
         quality_parameter_ids=("alkalinity",),
-        source_quality={("S1", "alkalinity"): 60.0, ("S2", "alkalinity"): 30.0},
+        source_quality={
+            ("S1", "alkalinity"): 60.0,
+            ("S2", "alkalinity"): 30.0,
+        },
         quality_lower_bound={"alkalinity": 40.0},
         quality_upper_bound={"alkalinity": 200.0},
         inlet_quality_lb={(t, "alkalinity"): 0.0 for t in params.plant_ids},
@@ -654,12 +675,12 @@ def _uniform_ph(
         without_removal(parameters),
         quality_parameter_ids=(PH_PARAMETER,),
         source_quality={
-            (source_id, PH_PARAMETER): 10.0 ** (9 - source_ph)
+            (source_id, PH_PARAMETER): 10.0**-source_ph
             for source_id in parameters.source_ids
         },
         # pH and hydrogen-ion concentration have an inverse relationship.
-        quality_lower_bound={PH_PARAMETER: 10.0 ** (9 - upper_ph)},
-        quality_upper_bound={PH_PARAMETER: 10.0 ** (9 - lower_ph)},
+        quality_lower_bound={PH_PARAMETER: 10.0**-upper_ph},
+        quality_upper_bound={PH_PARAMETER: 10.0**-lower_ph},
         inlet_quality_lb={(t, PH_PARAMETER): 0.0 for t in parameters.plant_ids},
         inlet_quality_ub={(t, PH_PARAMETER): 1e12 for t in parameters.plant_ids},
         removal_process_order={(t, PH_PARAMETER): () for t in parameters.plant_ids},
