@@ -901,3 +901,51 @@ def test_no_removal_processes_use_stage_zero_for_outlet(
     model.b["S2", "T1"] = 0
     model.l["T1", "turbidity", 0] = 100
     assert not removal_constraint_holds(model.quality_upper_bound["T1", "turbidity"])
+
+
+def test_removal_process_inactive_when_outlet_quality_already_met(
+    parameters: ModelParameters,
+) -> None:
+    """No removal processes should activate when inlet quality meets outlet limits."""
+    params = replace(
+        parameters,
+        source_quality={**parameters.source_quality, ("S1", "turbidity"): 5.0},
+        quality_lower_bound={"turbidity": 2.0},
+        quality_upper_bound={"turbidity": 8.0},
+    )
+
+    model, results = solve(params)
+
+    assert results.solver.termination_condition == pyo.TerminationCondition.optimal
+
+    for process in params.removal_processes_by_plant["T1"]:
+        assert pyo.value(model.sigma["T1", process]) == pytest.approx(0.0)
+        assert pyo.value(model.e["T1", process, "turbidity"]) == pytest.approx(0.0)
+
+
+def test_insufficient_removal_capacity_is_infeasible(
+    parameters: ModelParameters,
+) -> None:
+    """The model is infeasible when available removal cannot meet outlet limits.
+
+    The maximum achievable removal is: 10(1 - 0.05) * (1 - 0.05) = 9.025,
+    which exceeds the upper limit of 8.0, so no feasible solution exists.
+    """
+    params = replace(
+        parameters,
+        source_quality={
+            ("S1", "turbidity"): 10.0,
+            ("S2", "turbidity"): 10.0,
+        },
+        quality_lower_bound={"turbidity": 2.0},
+        quality_upper_bound={"turbidity": 8.0},
+        removal_max_fraction={
+            **parameters.removal_max_fraction,
+            ("T1", "sedimentation", "turbidity"): 0.05,
+            ("T1", "filtration", "turbidity"): 0.05,
+        },
+    )
+
+    _, results = solve(params)
+
+    assert results.solver.termination_condition == pyo.TerminationCondition.infeasible
