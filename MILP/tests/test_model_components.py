@@ -357,10 +357,17 @@ def test_removal_variables_are_non_negative_and_continuous(
 
 
 def test_removal_stage_indices_are_plant_specific(parameters: ModelParameters) -> None:
-    """Stage numbers restart for each plant and quality parameter."""
+    """Stage numbers restart for each plant."""
     params = replace(
         parameters,
         plant_ids=("plant_1", "plant_2"),
+        plant_fixed_cost={**parameters.plant_fixed_cost, "plant_2": 0.0},
+        plant_unit_treatment_cost={
+            **parameters.plant_unit_treatment_cost,
+            "plant_2": 0.0,
+        },
+        plant_min_throughput={**parameters.plant_min_throughput, "plant_2": 0.0},
+        plant_max_throughput={**parameters.plant_max_throughput, "plant_2": 200.0},
         removal_processes_by_plant={
             "plant_1": ("sedimentation", "filtration"),
             "plant_2": ("filter_2",),
