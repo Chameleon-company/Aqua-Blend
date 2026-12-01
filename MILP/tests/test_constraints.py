@@ -458,7 +458,7 @@ def test_unused_plant_is_not_forced_to_its_minimum(
 
 
 def test_plant_minimum_throughput_forces_oversupply(
-    two_plant_parameters: ModelParameters,
+    parameters: ModelParameters,
 ) -> None:
     """Water entering a plant must leave it, even when demand is already met.
 
@@ -466,32 +466,21 @@ def test_plant_minimum_throughput_forces_oversupply(
     water to be delivered. This verifies that plant flow balance is an equality rather
     than an inequality that could absorb surplus flow.
     """
-    parameters = replace(
-        two_plant_parameters,
-        plant_ids=("T1",),
-        source_plant_arcs=(
-            ("S1", "T1"),
-            ("S2", "T1"),
-        ),
-        plant_zone_arcs=(("T1", "Z1"),),
-        plant_fixed_cost={"T1": 5.0},
-        plant_unit_treatment_cost={"T1": 0.5},
+    params = replace(
+        parameters,
         plant_min_throughput={"T1": 45.0},
-        plant_max_throughput={"T1": 60.0},
-        source_plant_link_capacity={
-            ("S1", "T1"): 40.0,
-            ("S2", "T1"): 30.0,
-        },
-        plant_zone_link_capacity={("T1", "Z1"): 60.0},
     )
-    model, results = solve(parameters)
+
+    model, results = solve(params)
 
     assert results.solver.termination_condition == pyo.TerminationCondition.optimal
+
     inflow = sum(pyo.value(model.b[s, "T1"]) for s in model.S)
     delivered = pyo.value(model.c["T1", "Z1"])
-    assert inflow == pytest.approx(45.0), "the plant minimum is respected"
-    assert delivered == pytest.approx(inflow), "nothing is lost inside the plant"
-    assert delivered > parameters.demand_by_zone["Z1"], "the surplus is delivered"
+
+    assert inflow == pytest.approx(45.0)
+    assert delivered == pytest.approx(inflow)
+    assert delivered > params.demand_by_zone["Z1"]
 
 
 def test_flow_is_conserved_per_plant_not_network_wide(
