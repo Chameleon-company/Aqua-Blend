@@ -949,3 +949,29 @@ def test_insufficient_removal_capacity_is_infeasible(
     _, results = solve(params)
 
     assert results.solver.termination_condition == pyo.TerminationCondition.infeasible
+
+
+def test_removal_required_and_sufficient(
+    parameters: ModelParameters,
+) -> None:
+    """The optimiser activates treatment when needed to meet outlet quality."""
+    params = replace(
+        parameters,
+        source_quality={
+            ("S1", "turbidity"): 10.0,
+            ("S2", "turbidity"): 10.0,
+        },
+        quality_upper_bound={"turbidity": 8.0},
+    )
+
+    model, results = solve(params)
+
+    assert results.solver.termination_condition == pyo.TerminationCondition.optimal
+
+    # 30 ML/day at 10 NTU must be reduced to 8 NTU
+    # Required removal = 30 * (10 - 8) = 60 load units
+    assert pyo.value(model.plant_inflow["T1"]) == pytest.approx(30.0)
+    assert pyo.value(model.sigma["T1", "sedimentation"]) == pytest.approx(1.0)
+    assert pyo.value(model.sigma["T1", "filtration"]) == pytest.approx(0.0)
+    assert pyo.value(model.e["T1", "sedimentation", "turbidity"]) == pytest.approx(60.0)
+    assert pyo.value(model.l["T1", "turbidity", 2]) == pytest.approx(240.0)
