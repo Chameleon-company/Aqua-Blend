@@ -12,7 +12,7 @@ I reviewed the T2 Supabase exports to see what we could reuse for the MILP. T2 g
 | `Final_Data` | 32,339 observations across 46 station IDs. | Keep as the monitoring archive. Map a station to a modelled intake using an agreed ID and location. |
 | `legacy_milp_model_input` | 46 station summaries. All IDs match the monitoring export. Every row has `model_ready = false` and both withdrawal bounds are blank. | Keep for reference and join by ID. Barwon River at Geelong (233217) has two name spellings across the exports. |
 | `WaterSources` and `public.source_model_inputs` | Three configured sources: Silvan Reservoir, Yarra River at Kew and Bore Well 1. All are marked active and model-ready in the view. | Keep the interface for repeatable test scenarios and verify the input values field by field. |
-| `milp_model_input` | 20 input snapshots across 12 scenarios. Nineteen are marked resolved and one failed at input preparation. All 20 select the Supabase view and allow estimates. | Use the snapshots to trace prepared values. Match one to its run and solver output to confirm the result. |
+| `milp_model_input` | The T2 export I reviewed contained 20 input snapshots across 12 scenarios. The live table can change over time. Input preparation was marked `resolved` for 19 snapshots and failed for one. All 20 selected the Supabase view and allowed estimates. | Use a snapshot to trace the prepared inputs. Check the matching run and solver output to confirm the result. |
 
 ## 2. Which stations can we compare over the same period?
 
@@ -29,7 +29,7 @@ The 44 stations each have 731 daily rows covering 2023 and 2024. That gives us t
 *Figure 2. Each bar counts blank cells across 32,339 rows. A recorded zero counts as present.*
 
 - **Water quality.** Every row has a pH and turbidity entry, which makes them a useful starting point for screening. I flagged 664 zero pH values. In 663 rows, temperature and turbidity are also zero (315 at Avoca River at Quambatook and 348 at Lake Lookout at Bael Bael). The other zero pH is at Thomson. Their cause needs checking against the original records. Temperature is blank in 3,830 rows, alkalinity in 29,240 and colour in all 32,339.
-- **Cost and capacity.** Both fields are blank in 31,433 rows each. The values in the remaining 906 rows repeat unchanged within three stations. Before using them, I would check the period and units. In particular, a capacity recorded in ML does not establish how many ML can be withdrawn per day.
+- **Cost and capacity.** Cost and capacity were each blank in 31,433 of the 32,339 rows. In the remaining 906 rows, each of the three stations had the same cost and capacity values on every recorded date. I could not trace those figures to an original source in the export. For Task 24, I’ll check where each figure came from, what units the cost uses and whether capacity means stored volume (ML) or a daily withdrawal limit (ML/day). Once verified, we can compare each figure with the corresponding MILP input.
 - **Duplicates.** I found no repeated station-and-timestamp pairs. Four copies of the water-source export were identical, as were two copies of the source-view export. Four execution keys also recur across nine distinct runs. I would keep the run records until the team confirms whether these were retries or separate uses of the same input.
 
 ## 4. Where the MILP gets its source and demand values
@@ -48,7 +48,7 @@ All three sources have a minimum withdrawal of 0 ML/day. The view copies one evi
 
 ## 5. Proposed pilot for Task 24: Yering Gorge and Maroondah Reservoir
 
-Based on this review, I propose Yering Gorge and Maroondah Reservoir as the Task 24 pilot. T2 gave us readings from 46 monitoring locations. Focusing on two sources gives us a manageable way to trace each model input back to its source, explain how we checked it and show where the model still relies on assumptions.
+Figure 1 shows when readings were recorded. Thomson Reservoir and O’Shannassy Reservoir appear as monitoring locations in `Final_Data`. Silvan Reservoir is the only reservoir among the three sources configured for the MILP in the `WaterSources` export I reviewed. For Task 24, I chose Yering Gorge and Maroondah Reservoir to test a two-source blend over 2003–04. The Thomson and O’Shannassy records in this export fall outside that period. I used screened Yering river-gauge readings as a proxy for intake quality and labelled Maroondah’s water quality as an assumption. Before using either source for an operating decision, I would check the Yering gauge against the intake location and obtain Maroondah intake measurements for the same dates.
 
 | What I found in Task 27 | How the pilot responds | What still needs checking |
 | --- | --- | --- |
