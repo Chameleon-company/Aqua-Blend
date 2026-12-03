@@ -1,8 +1,9 @@
-# Data-Wrangling Conventions (Task 29 - DRAFT v0.1)
+# Data-Wrangling Conventions (Task 29 - DRAFT v0.2)
 
 **Team:** Data Engineering (`Data_sci_scripts/`)
 **Author:** Mukesh Epuri (Data Quality)
-**Status:** Draft for Sprint 1. To be finalised in Sprint 2 together with Task 30 (missing-data, date-gap and sampling-frequency report).
+**Status:** Draft v0.2, updated after PR review. To be finalised in Sprint 2 together with Task 30 (missing-data, date-gap and sampling-frequency report).
+**Related work:** Jahan's PR (same data findings) and Asma's ETL pipeline PR. This document is meant to be applied by that ETL.
 **Scope:** Rules for cleaning and standardising water-quality data before it is loaded into `Final_Data`, the agreed ETL target.
 
 > Evidence in this document comes from read-only queries on the `Final_Data` table (32,339 rows, 46 sources). Nothing in the production database was changed.
@@ -19,17 +20,20 @@
 | Dates and times | `measurement_datetime` is stored as a real timestamp in ISO 8601 (`YYYY-MM-DD HH:MM:SS`) |
 | Units | each parameter has one standard unit, recorded in the table below; source values in other units are converted at load time and the conversion is documented |
 
-**Current state:** `measurement_datetime` is stored as **text** in `Final_Data`, not as a timestamp. The ETL should convert it. Timezone handling is an open question (see section 8).
+**Finding:** `measurement_datetime` was stored as **text** in `Final_Data`, not as a timestamp. The ETL should convert it. Timezone handling is still an open question (see section 8).
 
-**Current `Final_Data` columns:** `record_id`, `source_id`, `source_name`, `source_type`, `capacity_ml`, `measurement_datetime`, `cost_per_ml`, `ph`, `alkalinity`, `turbidity`, `created_at`, `colour`, `temperature`.
+**`Final_Data` columns checked:** `record_id`, `source_id`, `source_name`, `source_type`, `capacity_ml`, `measurement_datetime`, `cost_per_ml`, `ph`, `alkalinity`, `turbidity`, `created_at`, `colour`, `temperature`.
 
-| Parameter | Unit | Status |
-|---|---|---|
-| `ph` | pH units | no unit conversion needed |
-| `turbidity` | to be confirmed (likely NTU) | confirm with source |
-| `alkalinity` | to be confirmed (likely mg/L as CaCO3) | confirm with source |
-| `temperature` | to be confirmed (likely degrees C) | confirm with source |
-| `capacity_ml`, `cost_per_ml` | megalitres, cost per megalitre | confirm with MILP team |
+**Units used in `Final_Data`** (confirmed in PR review; to be checked against Jahan's PR):
+
+| Parameter | Unit |
+|---|---|
+| `ph` | pH units |
+| `turbidity` | NTU |
+| `alkalinity` | mg/L as CaCO3 |
+| `temperature` | degrees C |
+| `capacity_ml` | megalitres |
+| `cost_per_ml` | cost per megalitre |
 
 ---
 
@@ -39,6 +43,7 @@
 - `ph`, `turbidity` and `measurement_datetime` are core fields and are filled in every current row. A new row missing a core field is flagged for review, not silently loaded.
 - Do not impute (fill in) values unless the team approves a written method.
 - Sparse columns stay sparse. They are not filled to look complete.
+- A value of 0 is not accepted as a stand-in for missing. A pH of 0 is physically unreasonable, and turbidity shows the opposite problem (very large values, up to 983.3), which may be sensor misreadings. Both are flagged (section 5) and never changed silently.
 
 **Evidence (32,339 rows):**
 
@@ -51,7 +56,7 @@
 | `alkalinity` | 3,099 | about 90% |
 | `colour` | 0 | 100% |
 
-**Placeholder values:** a column that holds the same single value for every row of a station is treated as a placeholder, not a measurement, and is flagged `constant_value`. In the current data `alkalinity` varies only at a few river stations (for example Loddon River at Kerang, Loddon River at Serpentine Weir and Murray River at Swan Hill). Other stations, including both reservoirs, show one fixed value.
+**Placeholder values:** a column that holds the same single value for every row of a station is treated as a placeholder, not a measurement, and is flagged `constant_value`. In the data I checked, `alkalinity` varies only at a few river stations (for example Loddon River at Kerang, Loddon River at Serpentine Weir and Murray River at Swan Hill). A reviewer pointed out that the values differ between rivers because they were recorded at monitoring stations along those rivers (see Jahan's PR). Other stations, including both reservoirs, show one fixed value. These are flagged `constant_value` so they are not mistaken for repeated measurements.
 
 ---
 
@@ -77,14 +82,14 @@ Every value in the current table is already numeric, so this does not apply yet.
 
 **Observed ranges:** pH 0.00 to 10.30; turbidity 0.000 to 983.300; alkalinity 10 to 108; temperature 0.0 to 33.6.
 
-| Parameter | Plausible range (proposed) | Rule |
-|---|---|---|
-| `ph` | 4.0 to 10.5 | outside this range, flag |
-| `turbidity` | 0 and above | above 500: flag `extreme_value`, keep the value |
-| `alkalinity` | 5 to 200 | outside this range, flag |
-| `temperature` | 0.1 to 40 | outside this range, flag |
+| Parameter | Plausible range (proposed) | Rule | Reference |
+|---|---|---|---|
+| `ph` | 4.0 to 10.5 | outside this range, flag | wide validation bounds. Guideline values are narrower: 6.5 to 8.5 (Australian Drinking Water Guidelines, aesthetic) and 6.5 to 8.0 (ANZECC 2000, upland rivers) |
+| `turbidity` | 0 and above | above 500: flag `extreme_value`, keep the value | Drinking water guideline is below 5 NTU (ADWG, aesthetic). 500 is my own screening limit, based on the data (111 rows above it) |
+| `alkalinity` | 5 to 200 | outside this range, flag | no health-based guideline. Range is my own, based on observed values (10 to 108) |
+| `temperature` | 0.1 to 40 | outside this range, flag | physical bounds for liquid fresh water. Own proposal |
 
-These ranges are proposals to be confirmed with the Product Owner or mentor, because regulatory limits can differ from plausible limits.
+The plausible ranges are **data-validation bounds** to catch impossible or suspect values. They are not drinking-water limits. Where a guideline exists, it is listed so the team can decide whether to flag values outside it as well. Bounds without a published reference are my own proposals and need a check by the team, the mentor or the Product Owner.
 
 **Zero as missing:**
 - If `ph`, `temperature` and `turbidity` are **all 0** on the same row, the row is a missing reading stored as zeros. In the cleaned output, set the three values to NULL and flag `zero_as_missing`.
@@ -136,17 +141,18 @@ These ranges are proposals to be confirmed with the Product Owner or mentor, bec
 
 ## 8. Open questions for the team
 
-1. Which file is the canonical development source, and what is its exact location? (Pre-sprint agreement, Jahan.)
+1. Which file is the canonical development source, and what is its exact location? (Pre-sprint agreement, Jahan.) *Reviewer has no answer yet.*
 2. Why are Lake Lookout and Avoca River @ Quambatook zero-filled in 2024? Is it a WMIS extraction problem?
 3. Are the 731 daily river rows real daily readings, or averaged or gap-filled?
 4. What timezone is `measurement_datetime` in?
 5. Are alkalinity values at the few varying stations real measurements, and what is the unit?
 6. What are the confirmed units for turbidity, alkalinity and temperature?
 7. Do the proposed plausible ranges and the 20% `low_coverage` threshold match what the Product Owner and mentor expect?
-8. Should `colour` (100% empty) be dropped from `Final_Data` or kept for future data?
+8. Should `colour` (100% empty) be dropped from `Final_Data` or kept for future data? A reviewer suggests dropping it. Note that the Australian Drinking Water Guidelines do list true colour (15 HU or less), so it could be useful if a source provides it later.
 
 ---
 
 ## Changelog
 
 - v0.1 (Sprint 1): first draft based on read-only checks of `Final_Data`.
+- v0.2 (PR #67 review): units confirmed and written in past tense, zero/NULL and alkalinity notes added, ranges now show references, file to move to `documentation/`.
