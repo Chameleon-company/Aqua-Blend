@@ -128,7 +128,7 @@ Illustrative outlet interval & 0-3 NTU & 0-7 mg/L as CaCO\(_3\)\\
 The source and plant are active: \(\alpha_s=\beta_t=1\).
 Source withdrawal and plant throughput bounds are both 0-12 ML/day,
 and both arc capacities are 12 ML/day. No chemical dosing is available
-in this example: \(K_t=\emptyset\).
+in this example: $\mathcal{K}_t=\emptyset$.
 All values, costs and quality limits are synthetic test inputs,
 not validated plant data or regulatory limits. The illustrative zero
 alkalinity lower bound and a positive-lower-bound extension are
@@ -169,7 +169,7 @@ one named contaminant.
 
 The formulation's Section~6.3, p.~9, allows both alkalinity reduction
 and supported chemical additions. In this removal-only example,
-\(K_t=\emptyset\), so no chemical can increase alkalinity.
+$\mathcal{K}_t=\emptyset$, so no chemical can increase alkalinity.
 Alkalinity is not something that is always undesirable: a real plant
 may need a lower bound, as well as an upper bound, to preserve its
 intended operating conditions. Those limits must come from the PO
@@ -207,7 +207,7 @@ is introduced for this worked example.
 For the fixed one-source configuration, abbreviate the actual
 plant inflow as
 \[
-V := \sum_{s\in S} b_{st}
+V := \sum_{s\in \mathcal{S}} b_{st}
    = 10\,\mathrm{ML/day}.
 \]
 Here, \(V\) is the actual flow, while
@@ -291,7 +291,7 @@ does not determine it.
 
 \src{6}{Section~5, p.~5}
 \begin{equation}
-\sum_{z\in Z}c_{tz}=\sum_{s\in S}b_{st}.
+\sum_{z\in \mathcal{Z}}c_{tz}=\sum_{z\in \mathcal{S}}b_{st}.
 \tag{6}
 \end{equation}
 With one outlet, this gives \(c_{tz}=10\,\flowunit\).
@@ -328,7 +328,7 @@ path and no water is lost through removal. The same actual flow
 \subsection*{Incoming loads and units}
 \src{12}{Section~5, p.~6}
 \begin{equation}
-\ell^0_{tp}=\sum_{s\in S}Q_{sp}b_{st}.
+\ell^0_{tp}=\sum_{z\in \mathcal{Z}}Q_{sp}b_{st}.
 \tag{12}
 \end{equation}
 For one source, substitute the given quality values and flow:
@@ -479,7 +479,7 @@ have alkalinity-equivalent units.
 \src{21}{Section~5, p.~8}
 \begin{equation}
 \ell^{n_{tp}+1}_{tp}=\ell^{n_{tp}}_{tp}
-+\sum_{c\in K_t}\eta_{cp}m_{tc}.
++\sum_{c\in \mathcal{K}_t}\eta_{cp}m_{tc}.
 \tag{21}
 \end{equation}
 For alkalinity specifically, the source also states
@@ -487,10 +487,10 @@ For alkalinity specifically, the source also states
 \begin{equation}
 \ell^{n_{t,\mathrm{alk}}+1}_{t,\mathrm{alk}}
 =\ell^{n_{t,\mathrm{alk}}}_{t,\mathrm{alk}}
-+\sum_{c\in K_t}\eta_{c,\mathrm{alk}}m_{tc}.
++\sum_{c\in \mathcal{K}_t}\eta_{c,\mathrm{alk}}m_{tc}.
 \tag{23}
 \end{equation}
-Here \(K_t=\emptyset\), so the chemical sum is zero. In the
+Here $\mathcal{K}_t=\emptyset$, so the chemical sum is zero. In the
 source's final-stage convention,
 \[
 \ell^4_{tX}=\ell^3_{tX}=88-x_1-x_2-x_3,\qquad
