@@ -1,0 +1,624 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[left=28mm,right=28mm,top=20mm,bottom=20mm,headheight=14pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,booktabs,tabularx,array}
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage{fancyhdr}
+\usepackage[unicode,hypertexnames=false,colorlinks=true,linkcolor=teal!60!black,citecolor=teal!60!black,urlcolor=teal!60!black]{hyperref}
+
+\definecolor{accent}{HTML}{176B70}
+\definecolor{shade}{HTML}{F0F5F7}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{2em}
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.2}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0pt}
+
+\newcommand{\flowunit}{\mathrm{ML/day}}
+\newcommand{\tloadunit}{\mathrm{NTU}\!\cdot\!\mathrm{ML/day}}
+\newcommand{\aloadunit}{\mathrm{kg}_{\mathrm{eq}}/\mathrm{day}}
+\newcommand{\turbunit}{\mathrm{NTU}}
+\newcommand{\alkunit}{\mathrm{mg/L\ as\ CaCO_3}}
+\newcommand{\assump}[2]{%
+\par\begingroup\bfseries\boldmath
+Assumption \S6.8 #1: #2\par\endgroup}
+\newcommand{\fromformulation}[2]{%
+\par\noindent\textbf{Apply Equation~(#1) of the formulation}%
+~\cite[Section~5, p.~#2]{formulation}.\par\nobreak}
+
+\title{\textbf{Aquablend - MILP: Hand-Checked Sequential Removal Example with Fixed Removal Amounts}}
+\author{Ha Nguyen}
+\date{November 2026}
+
+\begin{document}
+\maketitle
+ 
+
+
+\section{Problem}
+The purpose of this example is to check a proposed sequential treatment
+plan for one source, one treatment plant and one outlet. The calculation
+establishes the model load and reported quality at each treatment stage,
+checks the relevant formulation constraints and shows where the assumptions
+in Section~6.8 are used. The flow, process activations and removal amounts
+are specified inputs to this example.
+
+Now we consider a problem below: A hypothetical source \(s\) supplies one treatment plant \(t\).
+The source flow is \(b_{st}=10\,\flowunit\), with source quality values
+\[
+Q_{sX}=8.8\,\turbunit,\qquad Q_{sY}=9\,\alkunit.
+\]
+The proposed treated outflow is \(c_{tz}=10\,\flowunit\) to outlet \(z\).
+Inside the plant, water passes through the physical sequence
+\(R_1\to R_2\to R_3\). Here \(X\) denotes turbidity, measured in NTU, and \(Y\) denotes
+alkalinity, measured in mg/L as CaCO\(_3\).
+Multiplying turbidity by flow defines a model quality-load proxy in
+NTU\(\cdot\)ML/day; it is not a sediment mass in kg/day.
+Alkalinity load is reported in kg CaCO\(_3\)-equivalent/day, abbreviated
+kg\(_{\mathrm{eq}}\)/day. This equivalent load expresses acid-neutralising
+capacity. The removal fractions and limits below are synthetic inputs
+for these modelled quantities.
+
+\begin{center}
+\begin{tikzpicture}[
+>=Stealth,thick,
+stage/.style={draw=accent,fill=shade,minimum width=16mm,
+minimum height=12mm,align=center,font=\small},
+point/.style={circle,draw=accent,minimum size=10mm,font=\small},
+lab/.style={fill=white,inner sep=2pt,font=\small}]
+\node[point] (s) at (0,0) {$s$};
+\node[stage] (r1) at (2.5,0) {$R_1$\\$X,Y$};
+\node[stage] (r2) at (5,0) {$R_2$\\$X$};
+\node[stage] (r3) at (7.5,0) {$R_3$\\$X,Y$};
+\node[point] (z) at (10,0) {$z$};
+\draw[accent,dashed,rounded corners] (1.35,-0.95) rectangle (8.65,0.95);
+\draw[->] (s)--node[lab,above] {$b_{st}=10$}(r1);
+\draw[->] (r1)--(r2);
+\draw[->] (r2)--(r3);
+\draw[->] (r3)--node[lab,above] {$c_{tz}=10$}(z);
+\node[font=\small,fill=white] at (5,0.95) {Plant $t$};
+\node[font=\small] at (0,-0.95) {One source};
+\node[font=\small] at (10,-0.95) {Treated outlet};
+\end{tikzpicture}
+\end{center}
+\textbf{Figure 1.} Single-source reference system. All flow labels are
+in ML/day. The same water stream passes through all three processes.
+
+\subsection*{Given treatment data}
+The maximum removal fractions \(H_{trp}\) and the proposed removals
+\(e_{trp}\) are:
+\begin{center}
+\begin{tabularx}{\linewidth}{lXXXX}
+\toprule
+\textbf{Process} & \(H_{trX}\) &
+\shortstack{\(e_{trX}\)\\NTU\(\cdot\)ML/day}
+& \(H_{trY}\) & \shortstack{\(e_{trY}\)\\kg\(_{\mathrm{eq}}\)/day}\\
+\midrule
+\(R_1\) & 0.25 & 18 & 0.20 & 10\\
+\(R_2\) & 0.50 & 30 & 0 & -\\
+\(R_3\) & 0.40 & 12 & 0.25 & 16\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Here \(0\le H_{trp}\le1\) is a dimensionless maximum fraction,
+not a compulsory actual removal.
+The removal amounts specify the trial treatment plan to be checked.
+Since \(R_2\) does not remove \(Y\), it has no relevant \(Y\)-removal
+stage in our example.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{lXX}
+\toprule
+\textbf{Quality range} & \(X\) & \(Y\)\\
+\midrule
+Accepted plant inlet & 0-10 NTU & 0-12 mg/L as CaCO\(_3\)\\
+Required plant outlet & 0-3 NTU & 0-7 mg/L as CaCO\(_3\)\\
+\bottomrule
+\end{tabularx}
+\end{center}
+The plant is active: \(\beta_t=1\), with
+\(\underline V_t=0\,\flowunit\) and \(\overline V_t=12\,\flowunit\).
+All processes are active:
+\(\sigma_{tR_1}=\sigma_{tR_2}=\sigma_{tR_3}=1\).
+This removal-only example has \(\mathcal K_t=\varnothing\),
+so the chemical contribution is zero.
+All numerical data in this exercise are synthetic; the stated outlet
+limits are test limits for this example.
+
+\section{Solution}
+
+Let \(V=\sum_{s\in\mathcal S}b_{st}\) denote actual plant throughput.
+Let \(\ell^i_{tp}\) be the remaining load after relevant stage \(i\)
+for parameter \(p\). The removed load is \(e_{trp}\).
+The load unit depends on \(p\): NTU\(\cdot\)ML/day for \(X\) and
+kg\(_{\mathrm{eq}}\)/day for \(Y\). An overbar/underbar indicates an
+upper/lower bound.
+
+\textbf{Notes on notation and equation numbering.} Notation in our example follows Section~2 (Tables~1-3) of the formulation
+\cite{formulation}. Additional shorthand used here is defined where
+first introduced: \(V\) is actual plant throughput, \(C^i_{tp}\)
+is a reported quality value, and \(L_X,L_Y\) label loads at physical
+points in the trace table. These reporting symbols are distinct from
+the formulation's unit removal cost \(C_{trp}\).
+
+The numbered model formulae below retain their equation numbers from
+the supplied formulation~\cite{formulation}.
+
+\subsection*{Water balance}
+\fromformulation{6}{5}
+\begin{equation}
+\sum_{z\in\mathcal Z}c_{tz}=\sum_{s\in\mathcal S}b_{st}.
+\tag{6}
+\end{equation}
+There is one source and one outlet, so
+\[
+V=b_{st}=10\,\flowunit,\qquad
+c_{tz}=10\,\flowunit=V.
+\]
+Thus the proposed incoming and outgoing water flows are equal.
+
+\assump{(v), (vi)}{The entire \(10\,\flowunit\) stream receives
+the same treatment, and no water is lost through removal.
+The same \(V=10\,\flowunit\) is used at every physical stage.}
+
+\subsection*{Plant capacity}
+\fromformulation{5}{5}
+\begin{equation}
+\underline V_t\beta_t
+\le\sum_{s\in\mathcal S}b_{st}
+\le\overline V_t\beta_t.
+\tag{5}
+\end{equation}
+Substituting the given data,
+\[
+0(1)\le10\le12(1)
+\quad\Longrightarrow\quad
+0\le10\le12.
+\]
+The plant capacity check passes.
+
+\subsection*{Parameter-specific removal sequences}
+The installed set is \(\mathcal R_t=\{R_1,R_2,R_3\}\).
+The physical order \(R_1\to R_2\to R_3\) is supplied separately.
+
+\assump{(i), (ii), (vii)}{Processes are serial.
+\(R_1\) and \(R_3\) act on both \(X\) and \(Y\).
+Each parameter inherits the physical order while retaining
+only the processes that affect it.}
+Therefore,
+\[
+\mathcal R_{tX}=(R_1,R_2,R_3),\quad n_{tX}=3,
+\qquad
+\mathcal R_{tY}=(R_1,R_3),\quad n_{tY}=2.
+\]
+For \(X\), the local indices at \(R_1,R_2,R_3\) are \(1,2,3\).
+For \(Y\), the local indices at \(R_1,R_3\) are \(1,2\).
+Water still passes through physical \(R_2\).
+
+These order and membership statements implement the assumptions in
+Section~6.8(i), (ii), (vii) of the formulation
+\cite[pp.~11-12]{formulation}.
+
+\subsection*{Incoming water quality}
+\subsubsection*{Initial parameter loads}
+\fromformulation{12}{6}
+\begin{equation}
+\ell^0_{tp}=\sum_{s\in\mathcal S}Q_{sp}b_{st}.
+\tag{12}
+\end{equation}
+With one source this reduces to
+\(\ell^0_{tp}=Q_{sp}b_{st}\). Now we will substitute:
+\[
+\begin{aligned}
+\ell^0_{tX}
+&=8.8(10)=88\,\tloadunit,\\
+\ell^0_{tY}
+&=9(10)=90\,\aloadunit.
+\end{aligned}
+\]
+The two unit relationships are
+\[
+1\,\turbunit\times1\,\flowunit=1\,\tloadunit,
+\]
+\[
+1\,\alkunit\times1\,\flowunit=1\,\aloadunit.
+\]
+For alkalinity, \(1\,\mathrm{ML}=10^6\,\mathrm{L}\) and
+\(1\,\mathrm{kg}=10^6\,\mathrm{mg}\), so the numerical product
+of mg/L as CaCO\(_3\) and ML/day equals kg CaCO\(_3\)-equivalent/day.
+
+\assump{(v)}{Both parameter loads belong to the same complete
+\(10\,\flowunit\) stream that enters the treatment sequence.}
+
+\subsubsection*{Reporting quality values}
+For the given positive flow, define the reporting identity
+\[
+C^i_{tp}=\frac{\ell^i_{tp}}{V}.
+\]
+This identity follows the load-to-quality interpretation after
+Equation~(10) and in Section~6.1 of the formulation
+\cite[pp.~6, 8]{formulation}. 
+\[
+C^0_{tX}=\frac{88}{10}=8.8\,\turbunit,
+\qquad
+C^0_{tY}=\frac{90}{10}=9\,\alkunit.
+\]
+
+\subsubsection*{Plant inlet limits}
+\fromformulation{10}{6}
+\begin{equation}
+\underline I_{tp}\sum_{s\in\mathcal S}b_{st}
+\le \sum_{s\in\mathcal S}Q_{sp}b_{st}
+\le \overline I_{tp}\sum_{s\in\mathcal S}b_{st}.
+\tag{10}
+\end{equation}
+Using Equation~(12), the middle term is \(\ell^0_{tp}\).
+The given bounds yield
+\[
+\begin{aligned}
+X:\quad &0(10)\le88\le10(10)
+&&\Longrightarrow 0\le88\le100,\\
+Y:\quad &0(10)\le90\le12(10)
+&&\Longrightarrow 0\le90\le120.
+\end{aligned}
+\]
+Both inlet checks pass.
+
+\subsection*{Removal at process \(R_1\)}
+
+At \(R_1\), both \(X\) and \(Y\) have local index \(i=1\).
+
+\textbf{Relevant non-negativity components of Equation~(2)}
+of the formulation~\cite[Section~5, p.~5]{formulation} are
+\begin{equation}
+b_{st}\ge0,\quad c_{tz}\ge0,\quad
+e_{trp}\ge0,\quad \ell^i_{tp}\ge0.
+\tag{2}
+\end{equation}
+
+\fromformulation{14}{6}
+\begin{equation}
+e_{tr_i p}\le H_{tr_i p}\ell^{i-1}_{tp},
+\qquad i=1,\ldots,n_{tp}.
+\tag{14}
+\end{equation}
+\fromformulation{13}{6}
+\begin{equation}
+\ell^i_{tp}=\ell^{i-1}_{tp}-e_{tr_i p},
+\qquad i=1,\ldots,n_{tp}.
+\tag{13}
+\end{equation}
+
+\assump{(ii), (iii), (iv)}{One physical process acts on both
+parameters. Each uses its own arriving load. The given maximum
+fraction \(H\) supplies an upper bound, not a required actual removal.}
+
+\subsubsection*{Parameter \(X\)}
+Using Equation~(14),
+\[
+e_{tR_1X}\le0.25\ell^0_{tX}
+=0.25(88)=22\,\tloadunit.
+\]
+The prescribed \(e_{tR_1X}=18\) satisfies \(0\le18\le22\).
+Apply Equation~(13):
+\[
+\ell^1_{tX}=88-18=70\,\tloadunit.
+\]
+The quality value after \(R_1\) is
+\[
+C^1_{tX}=70/10=7\,\turbunit.
+\]
+
+\subsubsection*{Parameter \(Y\)}
+Using Equation~(14),
+\[
+e_{tR_1Y}\le0.20\ell^0_{tY}
+=0.20(90)=18\,\aloadunit.
+\]
+The prescribed \(e_{tR_1Y}=10\) satisfies \(0\le10\le18\).
+Apply Equation~(13):
+\[
+\ell^1_{tY}=90-10=80\,\aloadunit,
+\qquad C^1_{tY}=80/10=8\,\alkunit.
+\]
+
+\assump{(vi)}{No water is lost at \(R_1\), so both reported quality values
+use the same flow \(V=10\,\flowunit\).}
+
+The activation bounds for all processes are checked below.
+
+\subsection*{Removal at process \(R_2\)}
+\subsubsection*{Parameter \(X\)}
+For \(X\), \(R_2\) is local stage \(i=2\) and receives
+\(\ell^1_{tX}=70\,\tloadunit\).
+
+\fromformulation{14}{6}
+\[
+e_{tr_i p}\le H_{tr_i p}\ell^{i-1}_{tp}.
+\]
+
+\assump{(i), (iii), (iv)}{Continue from \(R_1\) to \(R_2\).
+Apply the known \(H=0.50\) to the preceding relevant load of 70.}
+Substitute:
+\[
+e_{tR_2X}\le0.50\ell^1_{tX}
+=0.50(70)=35\,\tloadunit.
+\]
+The prescribed \(e_{tR_2X}=30\) satisfies \(0\le30\le35\).
+
+\fromformulation{13}{6}
+\[
+\ell^i_{tp}=\ell^{i-1}_{tp}-e_{tr_i p}.
+\]
+Substitute:
+\[
+\ell^2_{tX}=70-30=40\,\tloadunit.
+\]
+
+\assump{(vi)}{No water is lost at \(R_2\); \(V\) remains
+\(10\,\flowunit\).}
+\[
+C^2_{tX}=40/10=4\,\turbunit.
+\]
+
+\subsubsection*{Parameter \(Y\)}
+\assump{(vii)}{\(R_2\notin\mathcal R_{tY}=(R_1,R_3)\).
+The local \(Y\)-removal index does not increment at physical \(R_2\).}
+Since \(R_2\) does not affect \(Y\),
+\[
+L_{Y,\mathrm{after}\ R_2}
+=\ell^1_{tY}=80\,\aloadunit,
+\qquad
+C_{Y,\mathrm{after}\ R_2}
+=80/10=8\,\alkunit.
+\]
+Here \(L_{Y,\mathrm{after}\ R_2}\) is a reporting label for a physical
+point. The last relevant \(Y\) state remains \(\ell^1_{tY}\);
+its next relevant process is \(R_3\).
+
+\subsection*{Removal at process \(R_3\)}
+
+\assump{(ii), (vii)}{\(R_3\) acts on both parameters.
+It is local stage 3 for \(X\), but local stage 2 for \(Y\).}
+
+\fromformulation{14}{6}
+\[
+e_{tr_i p}\le H_{tr_i p}\ell^{i-1}_{tp}.
+\]
+\fromformulation{13}{6}
+\[
+\ell^i_{tp}=\ell^{i-1}_{tp}-e_{tr_i p}.
+\]
+
+\assump{(iii), (iv)}{Each parameter uses its own preceding
+relevant remaining load and its given maximum removal fraction.}
+
+\subsubsection*{Parameter \(X\): local stage 3}
+Equation~(14) gives
+\[
+e_{tR_3X}\le0.40\ell^2_{tX}
+=0.40(40)=16\,\tloadunit.
+\]
+The prescribed \(e_{tR_3X}=12\) satisfies \(0\le12\le16\).
+Equation~(13) then gives
+\[
+\ell^3_{tX}=40-12=28\,\tloadunit,
+\qquad
+C^3_{tX}=28/10=2.8\,\turbunit.
+\]
+
+\subsubsection*{Parameter \(Y\): local stage 2}
+Equation~(14) gives
+\[
+e_{tR_3Y}\le0.25\ell^1_{tY}
+=0.25(80)=20\,\aloadunit.
+\]
+The prescribed \(e_{tR_3Y}=16\) satisfies \(0\le16\le20\).
+Equation~(13), with \(i=2\), gives
+\[
+\ell^2_{tY}=80-16=64\,\aloadunit,
+\qquad
+C^2_{tY}=64/10=6.4\,\alkunit.
+\]
+
+\assump{(vi)}{No water is lost at \(R_3\); both quality values
+use the same \(V=10\,\flowunit\).}
+
+\textbf{Index check.}
+The quantity \(\ell^2_{tY}=64\) is the load after the second
+relevant \(Y\)-removal process, \(R_3\).
+The unchanged physical-\(R_2\) load is still \(\ell^1_{tY}=80\).
+
+\subsection*{Activation bounds}
+
+\fromformulation{15}{7}
+\begin{equation}
+e_{tr_i p}\le
+H_{tr_i p}\overline I_{tp}\overline V_t\sigma_{tr_i}.
+\tag{15}
+\end{equation}
+The supplied inlet upper bounds are
+\(\overline I_{tX}=10\,\turbunit\) and
+\(\overline I_{tY}=12\,\alkunit\).
+Maximum plant throughput is \(\overline V_t=12\,\flowunit\).
+Every process has \(\sigma_{tr}=1\).
+
+\assump{(iv)}{Use the same fixed known maximum fractions \(H\)
+that were used in the stage-capability calculations.}
+
+Substitute each prescribed removal into Equation~(15):
+\[
+\begin{aligned}
+e_{tR_1X}=18
+&\le0.25(10)(12)(1)=30\,\tloadunit,\\
+e_{tR_1Y}=10
+&\le0.20(12)(12)(1)=28.8\,\aloadunit,\\
+e_{tR_2X}=30
+&\le0.50(10)(12)(1)=60\,\tloadunit,\\
+e_{tR_3X}=12
+&\le0.40(10)(12)(1)=48\,\tloadunit,\\
+e_{tR_3Y}=16
+&\le0.25(12)(12)(1)=36\,\aloadunit.
+\end{aligned}
+\]
+All five activation checks pass. The proposed removals also satisfy
+the stage-capability bounds already calculated:
+\(22,35,16\) for \(X\) and \(18,20\) for \(Y\).
+
+\assump{(ii)}{\(R_1\) has one physical activation flag shared by
+\(X\) and \(Y\), as does \(R_3\).}
+
+For example, if \(\sigma_{tR_1}=0\), Equation~(15) and non-negativity
+from Equation~(2) force both
+\(e_{tR_1X}=0\) and \(e_{tR_1Y}=0\).
+The given plan has \(\sigma_{tR_1}=1\), so activation permits the
+positive removals checked against Equation~(14) above.
+
+\textbf{Two different flow quantities.}
+Equation~(15) uses the maximum throughput
+\(\overline V_t=12\) to form its activation bound.
+Reported quality values use the actual flow \(V=10\).
+
+\subsection*{Final outlet checks}
+\subsubsection*{Final quality-stage loads}
+
+\fromformulation{21}{8}
+\begin{equation}
+\ell^{n_{tp}+1}_{tp}
+=\ell^{n_{tp}}_{tp}
++\sum_{c\in\mathcal K_t}\eta_{cp}m_{tc}.
+\tag{21}
+\end{equation}
+Since \(\mathcal K_t=\varnothing\), the sum in Equation~(21) is empty
+and equals zero.
+With \(n_{tX}=3\) and \(n_{tY}=2\), the final-stage convention gives
+\[
+\ell^4_{tX}=\ell^3_{tX}+0=28\,\tloadunit,\qquad
+\ell^3_{tY}=\ell^2_{tY}+0=64\,\aloadunit.
+\]
+
+\subsubsection*{Outlet quality bounds}
+\fromformulation{22}{8}
+\begin{equation}
+\underline Q_p\sum_{s\in\mathcal S}b_{st}
+\le\ell^{n_{tp}+1}_{tp}
+\le\overline Q_p\sum_{s\in\mathcal S}b_{st}.
+\tag{22}
+\end{equation}
+Here \(\underline Q_p,\overline Q_p\) are outlet limits;
+\(Q_{sp}\) denotes source quality.
+Substitute the given limits and \(V=10\):
+\[
+\begin{aligned}
+X:\quad &0(10)\le28\le3(10)
+&&\Longrightarrow 0\le28\le30,\\
+Y:\quad &0(10)\le64\le7(10)
+&&\Longrightarrow 0\le64\le70.
+\end{aligned}
+\]
+
+\assump{(v), (vi)}{The whole water stream receives the same
+treatment and no water is lost; final reporting uses \(V=10\).}
+\[
+C^{\mathrm{out}}_{tX}
+=\frac{28}{10}=2.8\,\turbunit\le3\,\turbunit,
+\qquad
+C^{\mathrm{out}}_{tY}
+=\frac{64}{10}=6.4\,\alkunit\le7\,\alkunit.
+\]
+
+\subsubsection*{Complete stage trace}
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}Yrrrrr@{}}
+\toprule
+\textbf{Physical point} &
+\shortstack{\(V\)\\ML/day} &
+\shortstack{\(L_X\)\\NTU\(\cdot\)ML/day} &
+\shortstack{\(C_X\)\\NTU} &
+\shortstack{\(L_Y\)\\kg\(_{\mathrm{eq}}\)/day} &
+\shortstack{\(C_Y\)\\mg/L as CaCO\(_3\)}\\
+\midrule
+Source / plant inlet & 10 & 88 & 8.8 & 90 & 9\\
+After \(R_1\) & 10 & 70 & 7 & 80 & 8\\
+After \(R_2\) & 10 & 40 & 4 & 80 & 8\\
+After \(R_3\) / outlet & 10 & 28 & 2.8 & 64 & 6.4\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Repeated application of Equation~(13) gives the overall checks
+\[
+X:\quad88=18+30+12+28,\qquad
+Y:\quad90=10+16+64.
+\]
+For each parameter, the incoming model load equals total removed
+load plus final remaining load.
+
+\clearpage
+\section{Result and modelling assumptions}
+
+For the specified plan, the water balance, plant capacity,
+inlet limits, sequential load balances, removal capability,
+activation bounds, relevant non-negativity conditions and final outlet
+limits checked above all pass. The treated outflow is
+\(10\,\flowunit\). The final model loads and reported quality values are
+\[
+\begin{aligned}
+X:\quad &28\,\tloadunit &&\Longrightarrow 2.8\,\turbunit,\\
+Y:\quad &64\,\aloadunit &&\Longrightarrow 6.4\,\alkunit.
+\end{aligned}
+\]
+These results check the specified removal plan under the stated assumptions
+and synthetic inputs.
+
+The table summarises how this example applies the removal assumptions in
+Section~6.8(i)-(vi), p.~11, and (vii), p.~12
+of the formulation~\cite{formulation}.
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lYY@{}}
+\toprule
+\textbf{Item} & \textbf{Modelling assumption}
+& \textbf{Application in this example}\\
+\midrule
+(i) & Removal processes operate sequentially.
+& The physical order is \(R_1\to R_2\to R_3\).\\
+(ii) & One physical process can act on several parameters.
+& \(R_1\) and \(R_3\) each affect \(X,Y\) and have shared process flags.\\
+(iii) & Each relevant stage depends on the preceding stage.
+& Equations~(13)-(14) use the preceding remaining load for each parameter.\\
+(iv) & The maximum removal efficiency \(H_{trp}\) is known.
+& The supplied synthetic \(H\) values bound each removal; the specified
+removal may be smaller than its upper bound.\\
+(v) & The entire water flow receives uniform treatment.
+& All \(10\,\flowunit\) follow the same selected treatment path.\\
+(vi) & Removal processes cause no water loss.
+& Flow stays \(10\,\flowunit\); reported quality uses the same denominator.\\
+(vii) & The parameter-specific sequence inherits the physical order.
+& \(\mathcal R_{tX}=(R_1,R_2,R_3)\) and
+\(\mathcal R_{tY}=(R_1,R_3)\).\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{thebibliography}{1}
+\raggedright
+
+\bibitem{formulation}
+MILP Stream.
+\emph{AquaBlend - MILP Mathematical Formulation}.
+Available at: \url{https://github.com/Chameleon-company/Aqua-Blend/blob/master/MILP/docs/formulation.pdf}.
+
+\end{thebibliography}
+
+\end{document}
