@@ -1,5 +1,0 @@
-# Runtime dependencies
--r requirements.txt
-
-# Regression testing
-pytest>=8.0,<10.0

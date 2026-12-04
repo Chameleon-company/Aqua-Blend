@@ -57,7 +57,7 @@ repository root using the pytest configuration.
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r MILP/requirements-dev.txt
+python -m pip install -r MILP/requirements.txt
 ```
 
 ### Running Regression Tests
