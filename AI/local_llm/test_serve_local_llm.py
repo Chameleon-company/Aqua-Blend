@@ -81,7 +81,13 @@ def test_temperature_and_seed_can_be_changed_from_the_command_line(monkeypatch, 
     monkeypatch.setattr(sll, "run", lambda paths, runs, settings, out_dir: seen.update(settings) or tmp_path / "r.json")
     sll.main([str(FIXTURES / "feasible.json"), "--temperature", "0.7", "--seed", "42"])
     assert seen["options"]["temperature"] == 0.7 and seen["options"]["seed"] == 42
-    assert sll.DEFAULT_SETTINGS["options"]["temperature"] == 0.0  # defaults untouched
+    assert sll.DEFAULT_SETTINGS["options"]["temperature"] == 0.7  # defaults untouched
+
+
+def test_defaults_follow_qwens_sampling_advice_not_greedy_decoding():
+    options = sll.DEFAULT_SETTINGS["options"]
+    assert (options["temperature"], options["top_p"], options["top_k"], options["min_p"]) == (0.7, 0.8, 20, 0.0)
+    assert options["num_predict"] >= 1024
 
 
 # ---- checking the model's answer ------------------------------------------------
@@ -97,6 +103,7 @@ def test_a_good_report_matches_the_schema():
         ({k: v for k, v in GOOD_REPORT.items() if k != "caveats"}, "missing 'caveats'"),
         ({**GOOD_REPORT, "key_figures": [{**GOOD_REPORT["key_figures"][0], "value": "533000"}]}, "expected number"),
         ({**GOOD_REPORT, "key_figures": GOOD_REPORT["key_figures"] * 7}, "at most 6 allowed"),
+        ({**GOOD_REPORT, "summary": "word " * 400}, "at most 900 allowed"),
     ],
 )
 def test_schema_problems_are_reported(report, expected):

@@ -49,12 +49,17 @@ PROMPT_VERSION = "aquablend-local-report-v0.1"
 DEFAULT_SETTINGS: dict[str, Any] = {
     "base_url": "http://localhost:11434",
     "model": "qwen3:4b-instruct-2507-q4_K_M",
+    # Sampling follows Qwen's recommendation for Qwen3-Instruct-2507. Greedy
+    # decoding (temperature 0) can fall into endless repetition, which shows up
+    # as JSON cut off at num_predict. The fixed seed keeps runs repeatable.
     "options": {
-        "temperature": 0.0,
-        "top_p": 1.0,
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "min_p": 0.0,
         "seed": 0,
         "num_ctx": 8192,
-        "num_predict": 512,
+        "num_predict": 1024,
     },
     "keep_alive": "5m",
     "timeout_seconds": 180,
@@ -257,6 +262,9 @@ def schema_errors(value: Any, schema: dict, path: str = "$") -> list[str]:
         for key, sub in props.items():
             if key in value:
                 errors += schema_errors(value[key], sub, f"{path}.{key}")
+    elif expected == "string":
+        if "maxLength" in schema and len(value) > schema["maxLength"]:
+            errors.append(f"{path}: {len(value)} characters, at most {schema['maxLength']} allowed")
     elif expected == "array":
         if "maxItems" in schema and len(value) > schema["maxItems"]:
             errors.append(f"{path}: {len(value)} items, at most {schema['maxItems']} allowed")
@@ -282,7 +290,13 @@ def generate_report(facts: dict, settings: dict, schema: dict | None = None) -> 
     try:
         report = json.loads(content)
     except json.JSONDecodeError as exc:
-        result.update(report=None, schema_valid=False, schema_errors=[f"not JSON: {exc}"])
+        error = f"not JSON: {exc}"
+        if response.get("done_reason") == "length":
+            error = (
+                f"output cut off at num_predict={settings['options'].get('num_predict')} tokens "
+                f"before the JSON was complete; it ended with: ...{content[-200:]!r}"
+            )
+        result.update(report=None, schema_valid=False, schema_errors=[error])
         return result
     errors = schema_errors(report, schema)
     result.update(report=report, schema_valid=not errors, schema_errors=errors)

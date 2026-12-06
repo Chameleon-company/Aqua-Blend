@@ -33,6 +33,14 @@ SKIP_REASON = _skip_reason()
 pytestmark = pytest.mark.skipif(SKIP_REASON is not None, reason=SKIP_REASON or "")
 
 
+def _why(result: dict) -> str:
+    """Failure message with what the model actually returned."""
+    return (
+        f"{result['schema_errors']} | done_reason={result['timings']['done_reason']} "
+        f"| output_tokens={result['timings']['output_tokens']} | ends with: ...{result['raw_content'][-300:]!r}"
+    )
+
+
 def _report_for(name: str) -> dict:
     output = json.loads((FIXTURES / name).read_text(encoding="utf-8"))
     return sll.generate_report(sll.build_facts(output), SETTINGS)
@@ -47,7 +55,7 @@ def test_model_details_are_recorded():
 
 def test_feasible_run_returns_a_schema_valid_report_with_timings():
     result = _report_for("feasible.json")
-    assert result["schema_valid"], result["schema_errors"]
+    assert result["schema_valid"], _why(result)
     assert 1 <= len(result["report"]["key_figures"]) <= 6
     timings = result["timings"]
     assert timings["total_ms"] > 0 and timings["output_tokens"] > 0
@@ -56,7 +64,7 @@ def test_feasible_run_returns_a_schema_valid_report_with_timings():
 
 def test_no_solution_run_does_not_report_cost_or_flow_figures():
     result = _report_for("infeasible.json")
-    assert result["schema_valid"], result["schema_errors"]
+    assert result["schema_valid"], _why(result)
     for figure in result["report"]["key_figures"]:
         assert "cost" not in figure["fact_path"] and "flow" not in figure["fact_path"]
 

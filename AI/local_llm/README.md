@@ -35,13 +35,17 @@ The system prompt in `serve_local_llm.py` also tells the model what it must neve
 | Setting | Default | Notes |
 |---|---|---|
 | model | `qwen3:4b-instruct-2507-q4_K_M` | About 2.5 GB |
-| temperature | 0.0 | Same answer every time. Use `--temperature` for more varied wording |
-| top_p | 1.0 | |
-| seed | 0 | Use `--seed` to change it |
+| temperature | 0.7 | Qwen's recommended value for this model. Change with `--temperature` |
+| top_p | 0.8 | Qwen's recommended value |
+| top_k | 20 | Qwen's recommended value |
+| min_p | 0.0 | Qwen's recommended value |
+| seed | 0 | Fixed, so a run can be repeated. Change with `--seed` |
 | num_ctx | 8192 | Fits the facts and prompt; set explicitly because Ollama's default depends on the version |
-| num_predict | 512 | A short answer; caps run time |
+| num_predict | 1024 | Caps run time; a normal report uses far fewer tokens |
 | keep_alive | 5m | Keeps the model loaded between calls so warm latency can be measured |
 | timeout | 180 s | A cold load can take well over 30 s |
+
+Do not set temperature to 0 for this model. Qwen advises against greedy decoding for Qwen3-Instruct-2507 because it can repeat endlessly; with the JSON schema this shows up as output cut off at `num_predict`. The schema also caps the length of each text field.
 
 ## Setting up Ollama (macOS)
 
@@ -79,20 +83,34 @@ cd AI
 python -m pytest local_llm -q
 ```
 
-- `test_serve_local_llm.py` (13 tests, no Ollama needed): what the model is given, what is sent to Ollama, the `--temperature` and `--seed` options, schema checks including the six-figure limit, and the error when Ollama is not running.
+- `test_serve_local_llm.py` (15 tests, no Ollama needed): what the model is given, what is sent to Ollama, the default sampling settings, the `--temperature` and `--seed` options, schema checks including text length and the six-figure limit, and the error when Ollama is not running.
 - `test_real_ollama.py` (4 tests): call the real model in Ollama. They check the recorded model details, that a feasible run returns a schema-valid report with timings, that a run with no solution reports no cost or flow figures, and that a missing model gives an `ollama pull` hint. They are skipped, with the reason shown, when Ollama is not running or the model is not pulled.
 
 ## Results
 
-Measured with `--runs 3` on both fixtures.
+Measured on 6 December 2026 with `--runs 3` on both fixtures. The full record is `runs/run_20261206-201041.json`.
 
 | Item | Value |
 |---|---|
-| Machine | |
-| Ollama version | |
-| Model digest | |
-| Feasible: first call, cold (s) | |
-| Feasible: warm calls (s) | |
-| No solution: warm calls (s) | |
-| Output tokens per second | |
-| Schema-valid outputs | |
+| Machine | MacBook Pro, Intel Core i7-8557U (1.70 GHz), 8 GB RAM, macOS 15.7. No GPU use: the model runs on the CPU |
+| Ollama version | 0.40.21 |
+| Model | `qwen3:4b-instruct-2507-q4_K_M`, Q4_K_M, 4.0B parameters, 2.5 GB, digest `0edcdef34593` |
+| Feasible: first call, cold | 160.0 s (10.7 s loading the model, 54.9 s reading the 1,933-token prompt, 94.3 s writing 469 tokens) |
+| Feasible: warm calls | 103.9 s and 103.0 s (519 tokens each) |
+| No solution: calls | 49.0 s, 34.2 s and 36.0 s (217 to 219 tokens) |
+| Writing speed | 5.0 tokens/s (feasible), 6.1 to 6.4 tokens/s (no solution) |
+| Schema-valid outputs | 6 of 6 |
+| Repeatable | Yes: with seed 0, the warm repeats of each input were identical |
+
+On a warm call more than 99% of the time is spent writing the answer. Ollama keeps the prompt from the previous call, so reading it again takes 0.2 s instead of 55 s. Speed is limited by running on an Intel CPU; a machine with a supported GPU, such as an Apple silicon Mac, should be several times faster.
+
+### What the reports got right and wrong
+
+Every key figure matched the value at its `fact_path`, and no report used a currency or said a source was chosen because it is cheapest. The run also showed problems that the schema cannot catch:
+
+- **Units.** The model wrote "ml/day" (millilitres) for figures that are ML/day (megalitres), taking the unit from the field name `_ml_per_day`.
+- **A false claim.** The warm feasible reports say all sources are "fully utilised", but source 233217 is at 29.41% of its maximum.
+- **The no-solution summary** speculates about the cause ("a problem with the constraints or data setup"), which the facts do not give, and runs on until it reaches the 900-character limit, so it ends mid-word.
+- **Caveats** were always empty.
+
+The figures can be checked automatically through `fact_path`. The wording problems need prompt changes, such as stating the units in the facts and limiting the summary's length, followed by another measured run.
