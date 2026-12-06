@@ -36,6 +36,10 @@ describe("formatNumber", () => {
     expect(formatNumber(undefined)).toBe(MISSING_VALUE);
     expect(formatNumber(null)).toBe(MISSING_VALUE);
   });
+
+  it("normalizes tiny negative values that round to negative zero", () => {
+    expect(formatNumber(-0.001)).toBe("0.00");
+  });
 });
 
 describe("unit formatters", () => {
@@ -53,5 +57,9 @@ describe("formatCurrency", () => {
 
   it("does not treat missing values as zero", () => {
     expect(formatCurrency(undefined)).toBe(MISSING_VALUE);
+  });
+
+  it("does not render a negative sign when a value rounds to zero", () => {
+    expect(formatCurrency(-0.001)).toBe("$0.00");
   });
 });
