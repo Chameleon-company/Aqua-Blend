@@ -4,7 +4,7 @@ The examples use one source, one plant, one demand zone, and 10 ML/day.
 R1 and R3 remove turbidity and alkalinity and R2 removes turbidity only.
 
 Tests cover:
-- Fixed removal example: reproduce the specified removal quantities and loads
+- Fixed removal example: reproduce the specified removal quantities and loads $320/day
     (reference: MILP/docs/hand_check_fixed_removal.pdf)
 - Optimal removal example: verify the minimum cost of $246/day
     (reference: MILP/docs/hand_check_optimised_removal.pdf)
