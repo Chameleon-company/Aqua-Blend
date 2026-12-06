@@ -15,24 +15,43 @@
       "items": {
         "type": "object",
         "properties": {
-          "label": {"type": "string"},
-          "value": {"type": "number"},
-          "unit": {"type": "string"},
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "string"
+          },
           "fact_path": {
             "type": "string",
             "description": "Where the value is in the facts, e.g. summary.costs.total_cost or sources[source_id=225103].withdrawal_ml_per_day"
           }
         },
-        "required": ["label", "value", "unit", "fact_path"],
+        "required": [
+          "label",
+          "value",
+          "unit",
+          "fact_path"
+        ],
         "additionalProperties": false
-      }
+      },
+      "maxItems": 6
     },
     "caveats": {
       "type": "array",
       "description": "Limits the reader should know about, taken from the rules. May be empty.",
-      "items": {"type": "string"}
+      "items": {
+        "type": "string"
+      }
     }
   },
-  "required": ["headline", "summary", "key_figures", "caveats"],
+  "required": [
+    "headline",
+    "summary",
+    "key_figures",
+    "caveats"
+  ],
   "additionalProperties": false
 }

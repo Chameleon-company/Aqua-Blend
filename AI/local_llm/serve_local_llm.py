@@ -1,22 +1,23 @@
 """
-Task 46: serve a local open-source LLM.
+Local LLM report runner.
 
 Sends one MILP output to Qwen3-4B-Instruct-2507 running in Ollama on this
-laptop, asks for a short report that must follow report_schema.json (through
+machine, asks for a short report that must follow report_schema.json (through
 Ollama's native `format` field), and records the model, version, settings and
 latency of every call.
 
-What the model sees is decided by the Task 45 agreement
-(AI/milp_output_agreement): the gate mode is applied first, and only
-fields marked "present" for that mode are passed on, grouped per source,
-plant, zone and flow so each figure keeps its ID.
+What the model sees is decided by the MILP output presentation rules in
+AI/milp_output_agreement: the gate mode is applied first, and only fields
+marked "present" for that mode are passed on, grouped per source, plant, zone
+and flow so each figure keeps its ID.
 
-The model's text is NOT verified here. Every key figure carries a fact_path so
-Task 48 can check it against the facts.
+The numbers in the model's text are NOT verified here. Every key figure
+carries a fact_path so a separate check can compare it with the facts.
 
 Usage (from AI/local_llm):
     python serve_local_llm.py ../milp_output_agreement/fixtures/feasible.json
     python serve_local_llm.py ../milp_output_agreement/fixtures/*.json --runs 3
+    python serve_local_llm.py ../milp_output_agreement/fixtures/feasible.json --temperature 0.7 --seed 42
 
 Standard library only.
 """
@@ -78,7 +79,7 @@ Answer with JSON only."""
 
 
 # --------------------------------------------------------------------------
-# Facts: Task 45 rules applied, structure and IDs kept
+# Facts: presentation rules applied, structure and IDs kept
 # --------------------------------------------------------------------------
 
 _SKIP = object()
@@ -256,9 +257,11 @@ def schema_errors(value: Any, schema: dict, path: str = "$") -> list[str]:
         for key, sub in props.items():
             if key in value:
                 errors += schema_errors(value[key], sub, f"{path}.{key}")
-    elif expected == "array" and "items" in schema:
+    elif expected == "array":
+        if "maxItems" in schema and len(value) > schema["maxItems"]:
+            errors.append(f"{path}: {len(value)} items, at most {schema['maxItems']} allowed")
         for i, item in enumerate(value):
-            errors += schema_errors(item, schema["items"], f"{path}[{i}]")
+            errors += schema_errors(item, schema.get("items", {}), f"{path}[{i}]")
     return errors
 
 
@@ -305,7 +308,7 @@ def machine_info() -> dict:
 def run(output_paths: list[str], runs: int, settings: dict, out_dir: Path) -> Path:
     model_info = describe_model(settings)
     record: dict[str, Any] = {
-        "task": "AquaBlend T3 Task 46",
+        "run_type": "AquaBlend local LLM report",
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "prompt_version": PROMPT_VERSION,
         "settings": settings,
@@ -343,10 +346,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", default=DEFAULT_SETTINGS["model"])
     parser.add_argument("--base-url", default=DEFAULT_SETTINGS["base_url"])
     parser.add_argument("--out-dir", default=str(HERE / "runs"))
+    parser.add_argument(
+        "--temperature", type=float, default=DEFAULT_SETTINGS["options"]["temperature"],
+        help="0 gives the same answer every time; higher values give more varied wording",
+    )
+    parser.add_argument("--seed", type=int, default=DEFAULT_SETTINGS["options"]["seed"])
     args = parser.parse_args(argv)
 
     settings = copy.deepcopy(DEFAULT_SETTINGS)
     settings.update(model=args.model, base_url=args.base_url)
+    settings["options"].update(temperature=args.temperature, seed=args.seed)
     try:
         path = run(args.outputs, args.runs, settings, Path(args.out_dir))
     except OllamaError as exc:

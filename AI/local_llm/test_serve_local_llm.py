@@ -1,16 +1,14 @@
 """
-Tests for Task 46 against a fake Ollama server.
+Offline tests: the parts of the runner that do not need Ollama.
 
-The fake server answers /api/version, /api/tags, /api/show and /api/chat with
-the same response shapes real Ollama returns, so no model is needed in CI.
-The real latency numbers come from running serve_local_llm.py on a laptop.
+These check what the model is given (facts), what is sent (request), and how
+its answer is checked (schema). Calls to a real Ollama are tested in
+test_real_ollama.py.
 """
 
 from __future__ import annotations
 
 import json
-import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
@@ -21,88 +19,15 @@ FIXTURES = Path(__file__).resolve().parents[1] / "milp_output_agreement" / "fixt
 FEASIBLE = json.loads((FIXTURES / "feasible.json").read_text(encoding="utf-8"))
 INFEASIBLE = json.loads((FIXTURES / "infeasible.json").read_text(encoding="utf-8"))
 SCHEMA = json.loads(sll.SCHEMA_PATH.read_text(encoding="utf-8"))
-MODEL = sll.DEFAULT_SETTINGS["model"]
 
 GOOD_REPORT = {
     "headline": "The model found an optimal blend that meets all 1200.0 ML/day of demand.",
-    "summary": "All three sources are used and plant_1 runs at 71.43% of capacity.",
+    "summary": "All three sources are used and the plant runs at 71.43% of capacity.",
     "key_figures": [
         {"label": "Total cost", "value": 533000.0, "unit": "cost units", "fact_path": "summary.costs.total_cost"}
     ],
     "caveats": ["Costs have no currency in the model output."],
 }
-
-
-class FakeOllama:
-    """Minimal stand-in for the Ollama HTTP API."""
-
-    def __init__(self, chat_content: str):
-        self.chat_content = chat_content
-        self.requests: list[tuple[str, dict | None]] = []
-        fake = self
-
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *args):
-                pass
-
-            def _send(self, body: dict, code: int = 200):
-                data = json.dumps(body).encode()
-                self.send_response(code)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
-
-            def do_GET(self):
-                fake.requests.append((self.path, None))
-                if self.path == "/api/version":
-                    self._send({"version": "0.12.6"})
-                elif self.path == "/api/tags":
-                    self._send({"models": [{
-                        "name": MODEL, "model": MODEL, "size": 2497293931,
-                        "digest": "abc123", "modified_at": "2026-11-21T10:00:00Z",
-                    }]})
-                else:
-                    self._send({"error": "not found"}, 404)
-
-            def do_POST(self):
-                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                fake.requests.append((self.path, body))
-                if self.path == "/api/show":
-                    self._send({"license": "Apache License\nVersion 2.0", "details": {
-                        "format": "gguf", "family": "qwen3",
-                        "parameter_size": "4.0B", "quantization_level": "Q4_K_M"}})
-                elif self.path == "/api/chat":
-                    self._send({
-                        "model": body["model"], "created_at": "2026-11-21T10:00:01Z",
-                        "message": {"role": "assistant", "content": fake.chat_content},
-                        "done": True, "done_reason": "stop",
-                        "total_duration": 4_200_000_000, "load_duration": 1_500_000_000,
-                        "prompt_eval_count": 900, "prompt_eval_duration": 1_100_000_000,
-                        "eval_count": 120, "eval_duration": 1_600_000_000,
-                    })
-                else:
-                    self._send({"error": "not found"}, 404)
-
-        self.server = HTTPServer(("127.0.0.1", 0), Handler)
-        self.url = f"http://127.0.0.1:{self.server.server_port}"
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-
-    def close(self):
-        self.server.shutdown()
-
-
-@pytest.fixture
-def fake():
-    server = FakeOllama(json.dumps(GOOD_REPORT))
-    yield server
-    server.close()
-
-
-def _settings(url):
-    settings = json.loads(json.dumps(sll.DEFAULT_SETTINGS))
-    settings["base_url"] = url
-    return settings
 
 
 # ---- facts ----------------------------------------------------------------
@@ -125,8 +50,7 @@ def test_valid_facts_leave_out_evidence_and_internal_fields():
 
 
 def test_ph_model_limits_are_not_passed_but_identity_limits_are():
-    facts = sll.build_facts(FEASIBLE)
-    params = facts["quality"]["plant_inflow"][0]["parameters"]
+    params = sll.build_facts(FEASIBLE)["quality"]["plant_inflow"][0]["parameters"]
     by_id = {p["parameter_id"].lower(): p for p in params}
     assert "model_max" not in by_id["ph"]
     assert "model_max" in by_id["turbidity"]
@@ -142,87 +66,48 @@ def test_no_solution_facts_have_no_figures_beyond_demand():
 
 # ---- request ----------------------------------------------------------------
 
-def test_request_uses_native_format_field_with_the_schema(fake):
-    sll.generate_report(sll.build_facts(FEASIBLE), _settings(fake.url), SCHEMA)
-    path, body = fake.requests[-1]
-    assert path == "/api/chat"
+def test_request_uses_the_native_format_field_with_the_schema():
+    body = sll.build_request(sll.build_facts(FEASIBLE), SCHEMA, sll.DEFAULT_SETTINGS)
     assert body["format"] == SCHEMA
     assert body["stream"] is False
-    assert body["model"] == MODEL
-    assert body["options"]["temperature"] == 0.0 and body["options"]["seed"] == 0
+    assert body["model"] == sll.DEFAULT_SETTINGS["model"]
     assert body["messages"][0]["role"] == "system"
     assert '"total_cost": 533000.0' in body["messages"][1]["content"]
+    assert json.dumps(SCHEMA) in body["messages"][1]["content"]
 
 
-# ---- response ----------------------------------------------------------------
+def test_temperature_and_seed_can_be_changed_from_the_command_line(monkeypatch, tmp_path):
+    seen = {}
+    monkeypatch.setattr(sll, "run", lambda paths, runs, settings, out_dir: seen.update(settings) or tmp_path / "r.json")
+    sll.main([str(FIXTURES / "feasible.json"), "--temperature", "0.7", "--seed", "42"])
+    assert seen["options"]["temperature"] == 0.7 and seen["options"]["seed"] == 42
+    assert sll.DEFAULT_SETTINGS["options"]["temperature"] == 0.0  # defaults untouched
 
-def test_valid_report_and_timings(fake):
-    result = sll.generate_report(sll.build_facts(FEASIBLE), _settings(fake.url), SCHEMA)
-    assert result["schema_valid"] is True and result["report"] == GOOD_REPORT
-    t = result["timings"]
-    assert t["total_ms"] == 4200.0 and t["load_ms"] == 1500.0
-    assert t["prompt_tokens"] == 900 and t["output_tokens"] == 120
-    assert t["output_tokens_per_second"] == 75.0
-    assert t["wall_clock_ms"] > 0 and t["done_reason"] == "stop"
+
+# ---- checking the model's answer ------------------------------------------------
+
+def test_a_good_report_matches_the_schema():
+    assert sll.schema_errors(GOOD_REPORT, SCHEMA) == []
 
 
 @pytest.mark.parametrize(
-    "content, expected",
+    "report, expected",
     [
-        ("Sure! Here is the report", "not JSON"),
-        (json.dumps({**GOOD_REPORT, "extra": 1}), "unexpected 'extra'"),
-        (json.dumps({k: v for k, v in GOOD_REPORT.items() if k != "caveats"}), "missing 'caveats'"),
-        (json.dumps({**GOOD_REPORT, "key_figures": [{**GOOD_REPORT["key_figures"][0], "value": "533000"}]}),
-         "expected number"),
+        ({**GOOD_REPORT, "extra": 1}, "unexpected 'extra'"),
+        ({k: v for k, v in GOOD_REPORT.items() if k != "caveats"}, "missing 'caveats'"),
+        ({**GOOD_REPORT, "key_figures": [{**GOOD_REPORT["key_figures"][0], "value": "533000"}]}, "expected number"),
+        ({**GOOD_REPORT, "key_figures": GOOD_REPORT["key_figures"] * 7}, "at most 6 allowed"),
     ],
 )
-def test_bad_model_output_is_recorded_not_crashing(content, expected):
-    server = FakeOllama(content)
-    try:
-        result = sll.generate_report(sll.build_facts(FEASIBLE), _settings(server.url), SCHEMA)
-    finally:
-        server.close()
-    assert result["schema_valid"] is False
-    assert any(expected in e for e in result["schema_errors"])
-    assert result["raw_content"] == content
+def test_schema_problems_are_reported(report, expected):
+    assert any(expected in e for e in sll.schema_errors(report, SCHEMA))
 
 
-# ---- metadata and full run ----------------------------------------------------
-
-def test_describe_model_records_version_digest_and_quantisation(fake):
-    info = sll.describe_model(_settings(fake.url))
-    assert info["ollama_version"] == "0.12.6"
-    assert info["digest"] == "abc123"
-    assert info["quantization_level"] == "Q4_K_M" and info["parameter_size"] == "4.0B"
+def test_the_schema_itself_limits_key_figures_to_six():
+    assert SCHEMA["properties"]["key_figures"]["maxItems"] == 6
 
 
-def test_missing_model_gives_a_pull_hint(fake):
-    settings = _settings(fake.url)
-    settings["model"] = "qwen3:not-pulled"
-    with pytest.raises(sll.OllamaError, match="ollama pull qwen3:not-pulled"):
-        sll.describe_model(settings)
-
-
-def test_unreachable_server_gives_a_clear_error():
-    settings = _settings("http://127.0.0.1:9")
-    with pytest.raises(sll.OllamaError, match="Is the Ollama app running"):
-        sll.describe_model(settings)
-
-
-def test_full_run_writes_a_record(fake, tmp_path):
-    out = sll.run(
-        [str(FIXTURES / "feasible.json"), str(FIXTURES / "infeasible.json")],
-        runs=2, settings=_settings(fake.url), out_dir=tmp_path,
-    )
-    record = json.loads(out.read_text())
-    assert record["model_info"]["model"] == MODEL
-    assert record["settings"]["options"]["num_ctx"] == 8192
-    assert [c["mode"] for c in record["cases"]] == ["VALID", "NO_SOLUTION"]
-    assert all(len(c["calls"]) == 2 for c in record["cases"])
-    assert record["prompt_version"] == sll.PROMPT_VERSION
-
-
-def test_cli_returns_1_when_ollama_is_down(tmp_path, capsys):
+def test_cli_returns_1_with_a_clear_message_when_ollama_is_not_running(tmp_path, capsys):
     code = sll.main([str(FIXTURES / "feasible.json"), "--base-url", "http://127.0.0.1:9", "--out-dir", str(tmp_path)])
     assert code == 1
     assert "Is the Ollama app running" in capsys.readouterr().err
