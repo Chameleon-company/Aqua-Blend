@@ -50,7 +50,14 @@ def main() -> None:
     output_dir_replaced = False
     long_csv_replaced = False
 
-    for line in config_cell.get("source", []):
+    cell_source = config_cell.get("source", [])
+    source_lines = (
+        cell_source.splitlines(keepends=True)
+        if isinstance(cell_source, str)
+        else cell_source
+    )
+
+    for line in source_lines:
         stripped = line.lstrip()
         indent = line[: len(line) - len(stripped)]
 
