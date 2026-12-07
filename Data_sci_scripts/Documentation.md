@@ -1,12 +1,12 @@
-# Data-Wrangling Conventions (Task 29 - DRAFT v0.2)
+# Data-Wrangling Conventions (Task 29 - DRAFT v0.3)
 
 **Team:** Data Engineering (`Data_sci_scripts/`)
 **Author:** Mukesh Epuri (Data Quality)
-**Status:** Draft v0.2, updated after PR review. To be finalised in Sprint 2 together with Task 30 (missing-data, date-gap and sampling-frequency report).
+**Status:** Draft v0.3, updated after the second PR review. To be finalised in Sprint 2 together with Task 30 (missing-data, date-gap and sampling-frequency report).
 **Related work:** Jahan's PR (same data findings) and Asma's ETL pipeline PR. This document is meant to be applied by that ETL.
 **Scope:** Rules for cleaning and standardising water-quality data before it is loaded into `Final_Data`, the agreed ETL target.
 
-> Evidence in this document comes from read-only queries on the `Final_Data` table (32,339 rows, 46 sources). Nothing in the production database was changed.
+> Evidence in this document comes from read-only queries on the `Final_Data` table (32,339 rows, 46 monitoring locations). Nothing in the production database was changed.
 
 ---
 
@@ -73,7 +73,15 @@ Every value in the current table is already numeric, so this does not apply yet.
 ## 4. Duplicates
 
 - A reading is uniquely identified by `source_id` + `measurement_datetime`.
-- If the ETL meets a second row with the same key, it does not insert it. It logs the duplicate, and if the values differ it flags both rows for review.
+- If the ETL meets a second row with the same key, it does not insert it into `Final_Data`. The first row loaded stays in `Final_Data`.
+- If the second row's values are identical, the ETL only logs the duplicate.
+- If the values differ (a **conflicting duplicate**), the ETL writes the complete second row to a separate review table, `duplicate_readings`, and flags the row kept in `Final_Data` as `conflicting_duplicate`. Each `duplicate_readings` row holds:
+  - `source_id` and `measurement_datetime` (the shared key)
+  - `kept_record_id`, the `record_id` of the row kept in `Final_Data`
+  - every reading value of the second row, unchanged (`ph`, `alkalinity`, `turbidity`, `temperature`, `colour`, `capacity_ml`, `cost_per_ml`)
+  - the load batch or source file it came from, and the time it was loaded
+  - `review_status` (`pending` until a reviewer decides) and `resolution` (which record was used, and why)
+- A reviewer compares both records and decides which one to use. Neither record is deleted. The table name and columns are a proposal, to be confirmed with Asma for the ETL.
 - **Evidence:** the current table has 0 duplicates under this rule.
 
 ---
@@ -91,8 +99,9 @@ Every value in the current table is already numeric, so this does not apply yet.
 
 The plausible ranges are **data-validation bounds** to catch impossible or suspect values. They are not drinking-water limits. Where a guideline exists, it is listed so the team can decide whether to flag values outside it as well. Bounds without a published reference are my own proposals and need a check by the team, the mentor or the Product Owner.
 
-**Zero as missing:**
-- If `ph`, `temperature` and `turbidity` are **all 0** on the same row, the row is a missing reading stored as zeros. In the cleaned output, set the three values to NULL and flag `zero_as_missing`.
+**Zeros:**
+- If `ph`, `temperature` and `turbidity` are **all 0** on the same row, keep the raw values and flag the row `all_zero_reading` for review. Do not convert them to NULL yet: the cause is not confirmed (section 8, question 2).
+- Convert the values to NULL only when the original records or quality codes confirm that the zeros mean "no valid reading". The row is then flagged `zero_as_missing` and the raw zeros are kept alongside (section 7). Example: at Yering, zero-turbidity readings carried WMIS quality code 161 and were excluded (Jahan's Task 27 review). Equivalent evidence is still needed for Lake Lookout and Avoca River @ Quambatook.
 - A single 0 on a row whose other values are real is kept and flagged `suspect_zero` for review.
 - Values outside the plausible range are flagged. They are never deleted or overwritten.
 
@@ -105,19 +114,22 @@ The plausible ranges are **data-validation bounds** to catch impossible or suspe
 
 ## 6. Date gaps and sampling frequency
 
-- Each station records its **expected sampling frequency**: daily for the river stations, irregular for the reservoirs.
-- Convert zeros to NULL (section 5) **before** measuring gaps. Otherwise zero-filled periods look complete.
-- A gap means a missing expected reading. The gap report lists the start, end and length of each gap.
+- Each monitoring location records its **expected sampling frequency**: daily for the 44 stations with daily records, irregular for the reservoirs. Whether the original measurements were taken daily is still open (section 8, question 3).
+- The gap report (Task 30) counts two things separately for each station:
+  - **missing dates:** expected dates with no row at all
+  - **suspect dates:** dates that have a row, but whose readings are flagged (`all_zero_reading`, `zero_as_missing`, `suspect_zero`)
+- Zero-filled periods are counted as suspect dates, never as complete coverage.
+- The report lists the start, end and length of each run of missing dates and each run of suspect dates.
 - Daily and irregular stations are never mixed in the same gap check.
 - If a station's real data ends well before the end of the dataset, flag it `data_ended` and report it as one long gap.
 - Stations with a high share of missing readings are flagged `low_coverage`. The threshold (20% is the suggested starting point) must be agreed with the team.
 
 **Evidence:**
-- 44 river stations have exactly 731 rows each, daily from 2023-01-01 to 2024-12-31. 731 is every day of those two years, so the record looks gap-free. It may have been gap-filled upstream (open question).
-- River rows are all timestamped `00:00:00`. Reservoir rows have real times (for example `11:40:00`).
+- 44 stations with daily records (Lake Lookout @ Bael Bael is one of them) have exactly 731 rows each, one per day from 2023-01-01 to 2024-12-31. This shows daily coverage in the export. Whether the original measurements were taken daily, or averaged or gap-filled upstream, is still an open question.
+- Rows at these 44 stations are all timestamped `00:00:00`. Reservoir rows have real times (for example `11:40:00`).
 - Thomson Reservoir has 46 irregular readings (1991 to 1994). O'Shannassy Reservoir has 129 readings.
-- **Lake Lookout @ Bael Bael:** last real reading 2024-01-18, followed by 348 zero rows (383 real rows out of 731).
-- **Avoca River @ Quambatook:** last real reading 2024-02-20, followed by 315 zero rows (416 real rows out of 731).
+- **Lake Lookout @ Bael Bael:** last non-zero reading 2024-01-18, followed by 348 all-zero rows (383 non-zero rows out of 731). Missing dates: 0. Suspect dates: 348.
+- **Avoca River @ Quambatook:** last non-zero reading 2024-02-20, followed by 315 all-zero rows (416 non-zero rows out of 731). Missing dates: 0. Suspect dates: 315.
 
 ---
 
@@ -129,21 +141,23 @@ The plausible ranges are **data-validation bounds** to catch impossible or suspe
 
 | Flag | Meaning |
 |---|---|
-| `zero_as_missing` | all-zero row converted to NULL |
+| `all_zero_reading` | `ph`, `temperature` and `turbidity` all 0; raw values kept, cause not yet confirmed |
+| `zero_as_missing` | all-zero row confirmed as no valid reading (original records or quality codes); values set to NULL, raw zeros kept |
 | `suspect_zero` | lone zero, kept, needs review |
 | `extreme_value` | turbidity above 500, kept |
 | `constant_value` | same value repeated for a whole station, likely a placeholder |
 | `low_coverage` | station missing more than the agreed share of readings |
 | `data_ended` | station's real data stops before the dataset ends |
 | `below_detection_limit` | value reported below the detection limit (future sources) |
+| `conflicting_duplicate` | another row with the same `source_id` and `measurement_datetime` had different values; that row is in `duplicate_readings` |
 
 ---
 
 ## 8. Open questions for the team
 
 1. Which file is the canonical development source, and what is its exact location? (Pre-sprint agreement, Jahan.) *Reviewer has no answer yet.*
-2. Why are Lake Lookout and Avoca River @ Quambatook zero-filled in 2024? Is it a WMIS extraction problem?
-3. Are the 731 daily river rows real daily readings, or averaged or gap-filled?
+2. Why are Lake Lookout and Avoca River @ Quambatook zero-filled in 2024? Do the original WMIS records carry a quality code for these rows, as code 161 did at Yering? Until this is confirmed, the rows stay flagged `all_zero_reading` with raw values kept.
+3. The 44 stations with daily records show one row per day in the export. Were the original measurements taken daily, or were they averaged or gap-filled?
 4. What timezone is `measurement_datetime` in?
 5. Are alkalinity values at the few varying stations real measurements, and what is the unit?
 6. What are the confirmed units for turbidity, alkalinity and temperature?
@@ -156,3 +170,4 @@ The plausible ranges are **data-validation bounds** to catch impossible or suspe
 
 - v0.1 (Sprint 1): first draft based on read-only checks of `Final_Data`.
 - v0.2 (PR #67 review): units confirmed and written in past tense, zero/NULL and alkalinity notes added, ranges now show references, file to move to `documentation/`.
+- v0.3 (PR #67, Jahan's Task 27 review): all-zero rows keep their raw values and are flagged `all_zero_reading` until the cause is confirmed; Task 30 gap report counts missing dates and suspect dates separately; wording changed to "46 monitoring locations" and "44 stations with daily records"; conflicting duplicates go to a `duplicate_readings` review table.
