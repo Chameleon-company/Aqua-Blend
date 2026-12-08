@@ -36,7 +36,7 @@ load-based removal costs.
 from __future__ import annotations
 
 import pyomo.environ as pyo
-from pyomo.opt import TerminationCondition
+from pyomo.opt import TerminationCondition, SolverStatus
 from src.preprocessing import ModelParameters
 
 SOLVER = "appsi_highs"
@@ -556,7 +556,10 @@ def solve(
     termination = results.solver.termination_condition
 
     # Load variable values only when an optimal solution exists.
-    if termination == TerminationCondition.optimal:
+    if results.solver.status == SolverStatus.ok and termination in (
+        TerminationCondition.optimal,
+        TerminationCondition.feasible,
+    ):
         model.solutions.load_from(results)
 
     return model, results
