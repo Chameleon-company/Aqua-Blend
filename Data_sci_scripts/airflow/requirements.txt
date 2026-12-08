@@ -1,0 +1,7 @@
+# Runtime dependencies for the ETL tasks and notebook.
+# Pin versions after checking compatibility with the Airflow 3.3.1 image.
+apache-airflow-providers-papermill
+pandas
+python-dotenv
+requests
+supabase
