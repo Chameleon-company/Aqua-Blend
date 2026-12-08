@@ -106,6 +106,7 @@ def test_solve_reports_infeasible_model() -> None:
 
     assert model is not None
     assert results.solver.termination_condition == TerminationCondition.infeasible
+    assert all(variable.value is None for variable in model.component_data_objects(pyo.Var))
 
 
 def test_solver_uses_second_source_when_first_reaches_capacity() -> None:

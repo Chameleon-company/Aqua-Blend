@@ -45,7 +45,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from pyomo.opt import TerminationCondition
+from pyomo.opt import TerminationCondition, SolverStatus
 
 try:
     from .contracts import (
@@ -941,29 +941,41 @@ def _postprocessing_parameters_view(
 
 
 def _model_has_loaded_values(model: Any) -> bool:
-    for component_name in ("alpha", "beta", "a", "b", "c"):
+    for component_name in (
+        "alpha", "beta", "a", "b", "c",
+        "gamma", "delta", "sigma", "e", "l",
+    ):
         component = getattr(model, component_name, None)
         if component is None:
-            continue
+            return False
+
         try:
             for index in component:
-                if getattr(component[index], "value", None) is not None:
-                    return True
-        except (KeyError, TypeError):
-            continue
-    return False
+                value = getattr(component[index], "value", None)
+                if value is None or not math.isfinite(value):
+                    return False
+        except (KeyError, TypeError, ValueError, OverflowError):
+            return False
+
+    return True
 
 
 def _ensure_feasible_solution_loaded(model: Any, solver_results: Any) -> None:
     solver_info = getattr(solver_results, "solver", None)
     termination = getattr(solver_info, "termination_condition", None)
-    if termination not in (
+    status = getattr(solver_info, "status", None)
+    if status != SolverStatus.ok or termination not in (
         TerminationCondition.optimal,
         TerminationCondition.feasible,
     ):
-        return
+        raise RuntimeError(
+            f"Unsuccessful solver outcome: "
+            f"status={status}, termination={termination}."
+        )
+
     if _model_has_loaded_values(model):
         return
+    
     try:
         model.solutions.load_from(solver_results)
     except Exception as exc:
@@ -972,6 +984,10 @@ def _ensure_feasible_solution_loaded(model: Any, solver_results: Any) -> None:
             "could not be loaded into the Pyomo model."
         ) from exc
 
+    if not _model_has_loaded_values(model):
+        raise RuntimeError(
+            "Solution has missing or non-finite decision values."
+        )
 
 def _data_source_from_json(scenario_json: Mapping[str, Any]) -> DataSource:
     raw = scenario_json.get("data_source")
@@ -1043,6 +1059,20 @@ def solve_prepared_input(
             model,
             solver_results,
         )
+        if not solved.solver.is_feasible:
+            raise PostprocessingError(
+                "Solver output is not feasible."
+            )
+
+        objective = solved.solver.objective_value
+        if objective is None or not math.isfinite(objective):
+            raise PostprocessingError(
+                "Solver output has no finite objective."
+            )
+        if solved.validation.output_consistency.status != "PASSED":
+            raise PostprocessingError(
+                "Output consistency validation failed."
+            )
     except PostprocessingError as exc:
         raise PipelineStageError(
             "POSTPROCESSING",

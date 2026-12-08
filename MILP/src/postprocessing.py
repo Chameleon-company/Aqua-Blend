@@ -278,7 +278,13 @@ def _extract_solver_status(
         solver_status == SolverStatus.ok
         and termination_condition == TerminationCondition.optimal
     )
-    is_feasible = is_optimal or termination_condition == TerminationCondition.feasible
+    is_feasible = (
+        solver_status == SolverStatus.ok
+        and termination_condition in (
+            TerminationCondition.optimal,
+            TerminationCondition.feasible,
+        )
+    )
     status = str(termination_condition)
 
     objective_value: float | None = None
@@ -290,8 +296,12 @@ def _extract_solver_status(
             raise PostprocessingError(
                 "The solved model has no active Pyomo Objective component."
             ) from exc
-        if objective_value is not None:
-            objective_value = float(objective_value)
+        
+        if objective_value is None or not math.isfinite(objective_value):
+            raise PostprocessingError(
+                "Feasible solution has no finite objective value."
+            )
+        objective_value = float(objective_value)
 
     return status, is_feasible, is_optimal, objective_value
 
@@ -1064,7 +1074,37 @@ def postprocess_solution(
     solver_status, is_feasible, is_optimal, objective_value = _extract_solver_status(
         model, results
     )
-
+    if not is_feasible:
+        raise PostprocessingError(
+            f"Unsuccessful solver outcome: "
+            f"{results.solver.status}/{solver_status}."
+        )
+    for variable in model.component_data_objects(pyo.Var, active=True):
+        value = variable.value
+        if value is None or not math.isfinite(value):
+            raise PostprocessingError(
+                f"Invalid decision value: {variable.name}."
+            )
+        if (
+            variable.is_integer()
+            and abs(value - round(value)) > _SOLVER_TOLERANCE
+        ):
+            raise PostprocessingError(
+                f"Non-integral decision value: {variable.name}."
+            )
+        if (
+            (
+                variable.lb is not None
+                and value < variable.lb - _SOLVER_TOLERANCE
+            )
+            or (
+                variable.ub is not None
+                and value > variable.ub + _SOLVER_TOLERANCE
+            )
+        ):
+            raise PostprocessingError(
+                f"Decision bound violated: {variable.name}."
+            )
     variables = _build_solver_variables(model, is_feasible)
 
     inflow_by_plant, source_plant_flows = _build_source_plant_flows(parameters, variables, warnings)
