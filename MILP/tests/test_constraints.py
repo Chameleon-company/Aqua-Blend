@@ -4,7 +4,6 @@ from dataclasses import replace
 
 import pyomo.environ as pyo
 import pytest
-
 from src.model import build_model, solve
 from src.preprocessing import ModelParameters
 
@@ -56,6 +55,30 @@ def parameters() -> ModelParameters:
         },
         quality_lower_bound={"turbidity": 0.5},
         quality_upper_bound={"turbidity": 5.0},
+        # Two sequential processes remove turbidity
+        inlet_quality_lb={("T1", "turbidity"): 0.0},
+        inlet_quality_ub={("T1", "turbidity"): 12.0},
+        removal_processes_by_plant={"T1": ("sedimentation", "filtration")},
+        removal_process_order={
+            ("T1", "turbidity"): ("sedimentation", "filtration"),
+        },
+        removal_stage_index={
+            ("T1", "sedimentation", "turbidity"): 1,
+            ("T1", "filtration", "turbidity"): 2,
+        },
+        removal_stage_count={("T1", "turbidity"): 2},
+        removal_max_fraction={
+            ("T1", "sedimentation", "turbidity"): 0.5,
+            ("T1", "filtration", "turbidity"): 0.6,
+        },
+        removal_fixed_cost={
+            ("T1", "sedimentation"): 1.0,
+            ("T1", "filtration"): 2.0,
+        },
+        removal_unit_cost={
+            ("T1", "sedimentation", "turbidity"): 0.1,
+            ("T1", "filtration", "turbidity"): 0.2,
+        },
         quality_units={"turbidity": "NTU"},
         warnings=(),
     )
@@ -68,17 +91,11 @@ def model(parameters: ModelParameters) -> pyo.ConcreteModel:
 
 
 @pytest.fixture
-def two_plant_parameters() -> ModelParameters:
-    """Two sources, two plants, one zone, with every arc present.
-
-    Both sources flow to both plants, and both plants flow to the zone.
-    """
-    return ModelParameters(
-        scenario_id="constraints_test",
-        source_ids=("S1", "S2"),
+def two_plant_parameters(parameters: ModelParameters) -> ModelParameters:
+    """Extend the main fixture with a second plant that has no removal stages."""
+    return replace(
+        parameters,
         plant_ids=("T1", "T2"),
-        zone_ids=("Z1",),
-        quality_parameter_ids=("turbidity",),
         source_plant_arcs=(
             ("S1", "T1"),
             ("S1", "T2"),
@@ -89,30 +106,14 @@ def two_plant_parameters() -> ModelParameters:
             ("T1", "Z1"),
             ("T2", "Z1"),
         ),
-        demand_by_zone={"Z1": 30.0},
-        source_fixed_cost={
-            "S1": 10.0,
-            "S2": 20.0,
-        },
+        source_min_withdrawal={"S1": 0.0, "S2": 0.0},
         plant_fixed_cost={
             "T1": 5.0,
             "T2": 5.0,
         },
-        source_unit_cost={
-            "S1": 1.0,
-            "S2": 2.0,
-        },
         plant_unit_treatment_cost={
             "T1": 0.5,
-            "T2": 0.5,
-        },
-        source_min_withdrawal={
-            "S1": 0.0,
-            "S2": 0.0,
-        },
-        source_max_withdrawal={
-            "S1": 40.0,
-            "S2": 30.0,
+            "T2": 0.0,
         },
         plant_min_throughput={
             "T1": 0.0,
@@ -132,14 +133,14 @@ def two_plant_parameters() -> ModelParameters:
             ("T1", "Z1"): 60.0,
             ("T2", "Z1"): 60.0,
         },
-        source_quality={
-            ("S1", "turbidity"): 1.0,
-            ("S2", "turbidity"): 4.0,
+        removal_processes_by_plant={"T1": ("sedimentation", "filtration"), "T2": ()},
+        removal_process_order={
+            **parameters.removal_process_order,
+            ("T2", "turbidity"): (),
         },
-        quality_lower_bound={"turbidity": 0.5},
-        quality_upper_bound={"turbidity": 5.0},
-        quality_units={"turbidity": "NTU"},
-        warnings=(),
+        removal_stage_count={**parameters.removal_stage_count, ("T2", "turbidity"): 0},
+        inlet_quality_lb={**parameters.inlet_quality_lb, ("T2", "turbidity"): 0.0},
+        inlet_quality_ub={**parameters.inlet_quality_ub, ("T2", "turbidity"): 12.0},
     )
 
 
@@ -194,6 +195,28 @@ def separate_plants_parameters(
     )
 
 
+def without_removal(parameters: ModelParameters) -> ModelParameters:
+    """Use untreated inlet water as the outlet for every plant and quality."""
+    return replace(
+        parameters,
+        removal_processes_by_plant={t: () for t in parameters.plant_ids},
+        removal_process_order={
+            (t, p): ()
+            for t in parameters.plant_ids
+            for p in parameters.quality_parameter_ids
+        },
+        removal_stage_index={},
+        removal_stage_count={
+            (t, p): 0
+            for t in parameters.plant_ids
+            for p in parameters.quality_parameter_ids
+        },
+        removal_max_fraction={},
+        removal_fixed_cost={},
+        removal_unit_cost={},
+    )
+
+
 # Model Structure
 def test_all_constraint_families_are_created(
     model: pyo.ConcreteModel,
@@ -213,6 +236,12 @@ def test_all_constraint_families_are_created(
         "plant_link_activation",
         "quality_lower_bound",
         "quality_upper_bound",
+        "inlet_quality_lb",
+        "inlet_quality_ub",
+        "initial_quality_load",
+        "removal_load_balance",
+        "removal_capability",
+        "removal_activation",
     }
 
     actual = set(model.component_map(pyo.Constraint))
@@ -222,39 +251,33 @@ def test_all_constraint_families_are_created(
 
 def test_constraint_indices_match_network(
     model: pyo.ConcreteModel,
+    parameters: ModelParameters,
 ) -> None:
-    """Check that constraints use only configured nodes and arcs."""
+    """Constraints must use only configured nodes, links and removal stages."""
     assert set(model.demand_satisfaction) == {"Z1"}
-
     assert set(model.source_min_withdrawal) == {"S1", "S2"}
     assert set(model.source_max_withdrawal) == {"S1", "S2"}
     assert set(model.source_flow_balance) == {"S1", "S2"}
-
     assert set(model.plant_min_throughput) == {"T1"}
     assert set(model.plant_max_throughput) == {"T1"}
     assert set(model.plant_flow_balance) == {"T1"}
-
-    assert set(model.source_plant_link_capacity) == {
-        ("S1", "T1"),
-        ("S2", "T1"),
-    }
-
+    assert set(model.source_plant_link_capacity) == {("S1", "T1"), ("S2", "T1")}
     assert set(model.plant_zone_link_capacity) == {("T1", "Z1")}
-
-    assert set(model.source_link_activation) == {
-        ("S1", "T1"),
-        ("S2", "T1"),
-    }
-
+    assert set(model.source_link_activation) == {("S1", "T1"), ("S2", "T1")}
     assert set(model.plant_link_activation) == {("T1", "Z1")}
-
+    assert set(model.inlet_quality_lb) == {("T1", "turbidity")}
+    assert set(model.inlet_quality_ub) == {("T1", "turbidity")}
+    assert set(model.initial_quality_load) == {("T1", "turbidity")}
+    assert set(model.removal_load_balance) == set(parameters.removal_stage_index)
+    assert set(model.removal_capability) == set(parameters.removal_stage_index)
+    assert set(model.removal_activation) == set(parameters.removal_stage_index)
     assert set(model.quality_lower_bound) == {("T1", "turbidity")}
-
     assert set(model.quality_upper_bound) == {("T1", "turbidity")}
 
 
 def test_feasible_values_satisfy_all_constraints(
     model: pyo.ConcreteModel,
+    parameters: ModelParameters,
 ) -> None:
     """Check a manually assigned feasible solution."""
     model.alpha["S1"].set_value(1)
@@ -273,6 +296,12 @@ def test_feasible_values_satisfy_all_constraints(
 
     model.delta["T1", "Z1"].set_value(1)
     model.c["T1", "Z1"].set_value(30.0)
+    # No removal is chosen, so all stage loads equal the 30-unit inlet load.
+    for process in parameters.removal_processes_by_plant["T1"]:
+        model.sigma["T1", process].set_value(0)
+        model.e["T1", process, "turbidity"].set_value(0.0)
+    for stage in range(parameters.removal_stage_count["T1", "turbidity"] + 1):
+        model.l["T1", "turbidity", stage].set_value(30.0)
 
     for constraint in model.component_data_objects(pyo.Constraint, active=True):
         body = pyo.value(constraint.body)
@@ -449,7 +478,7 @@ def test_unused_plant_is_not_forced_to_its_minimum(
 
 
 def test_plant_minimum_throughput_forces_oversupply(
-    two_plant_parameters: ModelParameters,
+    parameters: ModelParameters,
 ) -> None:
     """Water entering a plant must leave it, even when demand is already met.
 
@@ -457,25 +486,12 @@ def test_plant_minimum_throughput_forces_oversupply(
     water to be delivered. This verifies that plant flow balance is an equality rather
     than an inequality that could absorb surplus flow.
     """
-    parameters = replace(
-        two_plant_parameters,
-        plant_ids=("T1",),
-        source_plant_arcs=(
-            ("S1", "T1"),
-            ("S2", "T1"),
-        ),
-        plant_zone_arcs=(("T1", "Z1"),),
-        plant_fixed_cost={"T1": 5.0},
-        plant_unit_treatment_cost={"T1": 0.5},
+    params = replace(
+        parameters,
         plant_min_throughput={"T1": 45.0},
-        plant_max_throughput={"T1": 60.0},
-        source_plant_link_capacity={
-            ("S1", "T1"): 40.0,
-            ("S2", "T1"): 30.0,
-        },
-        plant_zone_link_capacity={("T1", "Z1"): 60.0},
     )
-    model, results = solve(parameters)
+
+    model, results = solve(params)
 
     assert results.solver.termination_condition == pyo.TerminationCondition.optimal
     inflow = sum(pyo.value(model.b[s, "T1"]) for s in model.S)
@@ -581,8 +597,9 @@ def test_lower_quality_limits_apply_per_plant_not_network_wide(
     wide average is 52.5 mg/L. A network-wide lower-bound constraint would therefore
     incorrectly accept this solution.
     """
-    parameters = replace(
-        separate_plants_parameters,
+    params = without_removal(separate_plants_parameters)
+    params = replace(
+        params,
         quality_parameter_ids=("alkalinity",),
         source_quality={
             ("S1", "alkalinity"): 60.0,
@@ -590,53 +607,60 @@ def test_lower_quality_limits_apply_per_plant_not_network_wide(
         },
         quality_lower_bound={"alkalinity": 40.0},
         quality_upper_bound={"alkalinity": 200.0},
+        inlet_quality_lb={(t, "alkalinity"): 0.0 for t in params.plant_ids},
+        inlet_quality_ub={(t, "alkalinity"): 1e12 for t in params.plant_ids},
+        removal_process_order={(t, "alkalinity"): () for t in params.plant_ids},
+        removal_stage_count={(t, "alkalinity"): 0 for t in params.plant_ids},
         quality_units={"alkalinity": "mg/L CaCO3"},
     )
-    _, results = solve(parameters)
+    _, results = solve(params)
 
     assert results.solver.termination_condition == pyo.TerminationCondition.infeasible
 
 
-def test_upper_quality_limit_uses_flow_weighted_blend(
-    two_plant_parameters: ModelParameters,
+def test_inlet_quality_limit_uses_flow_weighted_blend(
+    parameters: ModelParameters,
 ) -> None:
-    """A plant may blend high- and low-quality sources within its quality limit."""
-    parameters = replace(
-        two_plant_parameters,
-        plant_ids=("T1",),
-        source_plant_arcs=(
-            ("S1", "T1"),
-            ("S2", "T1"),
-        ),
-        plant_zone_arcs=(("T1", "Z1"),),
-        source_max_withdrawal={
-            "S1": 15.0,
-            "S2": 15.0,
-        },
-        plant_fixed_cost={"T1": 5.0},
-        plant_unit_treatment_cost={"T1": 0.5},
-        plant_min_throughput={"T1": 0.0},
-        plant_max_throughput={"T1": 30.0},
-        source_plant_link_capacity={
-            ("S1", "T1"): 15.0,
-            ("S2", "T1"): 15.0,
-        },
-        plant_zone_link_capacity={("T1", "Z1"): 30.0},
+    """Check that inlet quality limits the amount of cheaper, poorer-quality water."""
+    params = replace(
+        without_removal(parameters),
+        demand_by_zone={"Z1": 30.0},
         source_quality={
             ("S1", "turbidity"): 1.0,
             ("S2", "turbidity"): 9.0,
         },
-        quality_upper_bound={"turbidity": 5.0},
+        source_unit_cost={"S1": 2.0, "S2": 1.0},
+        source_fixed_cost={"S1": 0.0, "S2": 0.0},
+        source_max_withdrawal={"S1": 30.0, "S2": 30.0},
+        source_plant_link_capacity={
+            ("S1", "T1"): 30.0,
+            ("S2", "T1"): 30.0,
+        },
+        inlet_quality_ub={("T1", "turbidity"): 5.0},
+        quality_upper_bound={"turbidity": 10.0},
     )
 
-    model, results = solve(parameters)
+    model, results = solve(params)
 
     assert results.solver.termination_condition == pyo.TerminationCondition.optimal
+
+    # The cheaper source is limited to 15 ML/day by the inlet quality constraint.
     assert pyo.value(model.b["S1", "T1"]) == pytest.approx(15.0)
     assert pyo.value(model.b["S2", "T1"]) == pytest.approx(15.0)
 
+    # The resulting blend has a turbidity of exactly 5 NTU.
+    total_flow = sum(pyo.value(model.b[s, "T1"]) for s in model.S)
+    quality_load = sum(
+        params.source_quality[s, "turbidity"] * pyo.value(model.b[s, "T1"])
+        for s in model.S
+    )
+    assert quality_load / total_flow == pytest.approx(5.0)
 
-# pH Scaling
+
+# pH Regression Tests
+# Regression tests for the previous pH scaling issue.
+# Hydrogen-ion concentrations are expressed in nmol/L to avoid solver tolerance problems.
+
 PH_PARAMETER = "hydrogen_ion_concentration_nmol_l"
 
 
@@ -645,55 +669,35 @@ def _uniform_ph(
     source_ph: float,
     lower_ph: float,
     upper_ph: float,
-    scale: float,
 ) -> ModelParameters:
-    """Set every source to the same pH and convert the pH limits to concentration.
-
-    Hydrogen ion concentration is 10**(-pH), so higher pH means lower
-    concentration. The bounds therefore reverse when converted: the upper pH
-    limit becomes the lower concentration bound, and the lower pH limit becomes
-    the upper concentration bound.
-
-    scale controls the concentration units: 1.0 for mol/L and 1e9 for nmol/L.
-
-    Both scales are tested to demonstrate mol/L precision issues.
-    """
+    """Convert pH values and limits to hydrogen-ion concentration in nmol/L."""
     return replace(
-        parameters,
+        without_removal(parameters),
         quality_parameter_ids=(PH_PARAMETER,),
         source_quality={
-            (source_id, PH_PARAMETER): 10.0**-source_ph * scale
+            (source_id, PH_PARAMETER): 10.0 ** (9 - source_ph)
             for source_id in parameters.source_ids
         },
-        quality_lower_bound={PH_PARAMETER: 10.0**-upper_ph * scale},
-        quality_upper_bound={PH_PARAMETER: 10.0**-lower_ph * scale},
-        quality_units={PH_PARAMETER: "mol/L" if scale == 1.0 else "nmol/L"},
+        # pH and hydrogen-ion concentration have an inverse relationship.
+        quality_lower_bound={PH_PARAMETER: 10.0 ** (9 - upper_ph)},
+        quality_upper_bound={PH_PARAMETER: 10.0 ** (9 - lower_ph)},
+        inlet_quality_lb={(t, PH_PARAMETER): 0.0 for t in parameters.plant_ids},
+        inlet_quality_ub={(t, PH_PARAMETER): 1e12 for t in parameters.plant_ids},
+        removal_process_order={(t, PH_PARAMETER): () for t in parameters.plant_ids},
+        removal_stage_count={(t, PH_PARAMETER): 0 for t in parameters.plant_ids},
+        quality_units={PH_PARAMETER: "nmol/L"},
     )
 
 
-@pytest.mark.parametrize(
-    "scale",
-    [
-        pytest.param(
-            1.0,
-            marks=pytest.mark.xfail(
-                reason="The high-pH mol/L violation is too small for solver tolerances; nmol/L rescaling avoids it",
-            ),
-        ),
-        1e9,
-    ],
-)
 def test_ph_above_upper_limit_is_infeasible(
     two_plant_parameters: ModelParameters,
-    scale: float,
 ) -> None:
-    """A source pH above the permitted maximum makes the model infeasible."""
+    """Water above the maximum permitted pH must be rejected."""
     parameters = _uniform_ph(
         two_plant_parameters,
         source_ph=8.6,
         lower_ph=6.5,
         upper_ph=8.5,
-        scale=scale,
     )
 
     _, results = solve(parameters)
@@ -701,18 +705,15 @@ def test_ph_above_upper_limit_is_infeasible(
     assert results.solver.termination_condition == pyo.TerminationCondition.infeasible
 
 
-@pytest.mark.parametrize("scale", [1.0, 1e9])
 def test_ph_below_lower_limit_is_infeasible(
     two_plant_parameters: ModelParameters,
-    scale: float,
 ) -> None:
-    """A source pH below the permitted minimum makes the model infeasible."""
+    """Water below the minimum permitted pH must be rejected."""
     parameters = _uniform_ph(
         two_plant_parameters,
         source_ph=6.4,
         lower_ph=6.5,
         upper_ph=8.5,
-        scale=scale,
     )
 
     _, results = solve(parameters)
@@ -720,24 +721,257 @@ def test_ph_below_lower_limit_is_infeasible(
     assert results.solver.termination_condition == pyo.TerminationCondition.infeasible
 
 
-@pytest.mark.parametrize("scale", [1.0, 1e9])
-def test_ph_within_limits_solves_at_either_scale(
+def test_ph_within_limits_is_feasible(
     two_plant_parameters: ModelParameters,
-    scale: float,
 ) -> None:
-    """A pH within the permitted range remains feasible at either scale.
-
-    This verifies that rescaling the hydrogen ion concentration changes only the
-    numerical scale of the quality constraint, not whether a compliant pH is
-    accepted.
-    """
+    """Water within the permitted pH range must remain feasible."""
     parameters = _uniform_ph(
         two_plant_parameters,
         source_ph=7.5,
         lower_ph=6.5,
         upper_ph=8.5,
-        scale=scale,
     )
+
     _, results = solve(parameters)
 
     assert results.solver.termination_condition == pyo.TerminationCondition.optimal
+
+
+def removal_constraint_holds(constraint, tolerance=1e-7):
+    """Check a single constructed constraint against deliberately assigned values."""
+    body = pyo.value(constraint.body)
+    lower = (
+        pyo.value(constraint.lower) if constraint.lower is not None else float("-inf")
+    )
+    upper = (
+        pyo.value(constraint.upper) if constraint.upper is not None else float("inf")
+    )
+    return lower - tolerance <= body <= upper + tolerance
+
+
+def test_removal_inlet_load_and_stage_balance(parameters: ModelParameters) -> None:
+    """Verify the inlet load and the first stage's remaining-load balance."""
+    params = replace(
+        parameters,
+        source_quality={**parameters.source_quality, ("S1", "turbidity"): 10.0},
+    )
+    model = build_model(params)
+    model.b["S1", "T1"] = 10
+    model.b["S2", "T1"] = 0
+    model.l["T1", "turbidity", 0] = 100
+    model.e["T1", "sedimentation", "turbidity"] = 30
+    model.l["T1", "turbidity", 1] = 70
+
+    assert removal_constraint_holds(model.initial_quality_load["T1", "turbidity"])
+    balance = model.removal_load_balance["T1", "sedimentation", "turbidity"]
+    assert removal_constraint_holds(balance)
+    model.l["T1", "turbidity", 1] = 75
+    assert not removal_constraint_holds(balance)
+
+
+def test_removal_capability_uses_previous_stage_load(model: pyo.ConcreteModel) -> None:
+    """Filtration may remove at most 60% of the load after sedimentation."""
+    model.l["T1", "turbidity", 1] = 50
+    model.e["T1", "filtration", "turbidity"] = 30
+    cap = model.removal_capability["T1", "filtration", "turbidity"]
+    assert removal_constraint_holds(cap)
+    model.e["T1", "filtration", "turbidity"] = 31
+    assert not removal_constraint_holds(cap)
+
+
+def test_inactive_removal_process_cannot_remove_load(model: pyo.ConcreteModel) -> None:
+    """An inactive removal process must have zero removal load."""
+    model.sigma["T1", "filtration"] = 0
+    model.e["T1", "filtration", "turbidity"] = 1
+    activation = model.removal_activation["T1", "filtration", "turbidity"]
+    assert not removal_constraint_holds(activation)
+    model.sigma["T1", "filtration"] = 1
+    assert removal_constraint_holds(activation)
+
+
+def test_inactive_multi_quality_process_blocks_both_parameters(
+    parameters: ModelParameters,
+) -> None:
+    """The same activation decision must govern removal of each quality."""
+    params = replace(
+        parameters,
+        quality_parameter_ids=("turbidity", "alkalinity"),
+        source_quality={
+            **parameters.source_quality,
+            ("S1", "alkalinity"): 2.0,
+            ("S2", "alkalinity"): 2.0,
+        },
+        quality_lower_bound={**parameters.quality_lower_bound, "alkalinity": 0.0},
+        quality_upper_bound={**parameters.quality_upper_bound, "alkalinity": 3.0},
+        quality_units={**parameters.quality_units, "alkalinity": "mg/L CaCO3"},
+        inlet_quality_lb={**parameters.inlet_quality_lb, ("T1", "alkalinity"): 0.0},
+        inlet_quality_ub={**parameters.inlet_quality_ub, ("T1", "alkalinity"): 4.0},
+        removal_process_order={
+            **parameters.removal_process_order,
+            ("T1", "alkalinity"): ("filtration",),
+        },
+        removal_stage_index={
+            **parameters.removal_stage_index,
+            ("T1", "filtration", "alkalinity"): 1,
+        },
+        removal_stage_count={**parameters.removal_stage_count, ("T1", "alkalinity"): 1},
+        removal_max_fraction={
+            **parameters.removal_max_fraction,
+            ("T1", "filtration", "alkalinity"): 0.2,
+        },
+        removal_unit_cost={
+            **parameters.removal_unit_cost,
+            ("T1", "filtration", "alkalinity"): 0.1,
+        },
+    )
+    model = build_model(params)
+    model.sigma["T1", "filtration"] = 0
+    for quality in ("turbidity", "alkalinity"):
+        model.e["T1", "filtration", quality] = 1
+        assert not removal_constraint_holds(
+            model.removal_activation["T1", "filtration", quality]
+        )
+
+    model.sigma["T1", "filtration"] = 1
+    for quality in ("turbidity", "alkalinity"):
+        assert removal_constraint_holds(
+            model.removal_activation["T1", "filtration", quality]
+        )
+
+
+def test_inlet_treatability_is_checked_before_removal(
+    parameters: ModelParameters,
+) -> None:
+    """Inlet limits apply to the incoming blend, before any removal stages."""
+    params = replace(
+        parameters,
+        source_quality={**parameters.source_quality, ("S1", "turbidity"): 10.0},
+    )
+    model = build_model(params)
+    model.b["S1", "T1"] = 10
+    model.b["S2", "T1"] = 0
+    assert removal_constraint_holds(model.inlet_quality_ub["T1", "turbidity"])
+
+    for field, limit, name in (
+        ("inlet_quality_ub", 9.0, "inlet_quality_ub"),
+        ("inlet_quality_lb", 11.0, "inlet_quality_lb"),
+    ):
+        bounds = {**getattr(params, field), ("T1", "turbidity"): limit}
+        altered = build_model(replace(params, **{field: bounds}))
+        altered.b["S1", "T1"] = 10
+        altered.b["S2", "T1"] = 0
+        assert not removal_constraint_holds(getattr(altered, name)["T1", "turbidity"])
+
+
+def test_outlet_limits_check_final_removal_stage(parameters: ModelParameters) -> None:
+    """Regulatory outlet bounds use the final removal load, not inlet quality."""
+    params = replace(
+        parameters,
+        quality_lower_bound={"turbidity": 2.0},
+        quality_upper_bound={"turbidity": 8.0},
+    )
+    model = build_model(params)
+    model.b["S1", "T1"] = 10
+    model.b["S2", "T1"] = 0
+    model.l["T1", "turbidity", 2] = 70  # Limits at 10 ML/day: 20 to 80 load units.
+    lower = model.quality_lower_bound["T1", "turbidity"]
+    upper = model.quality_upper_bound["T1", "turbidity"]
+    assert removal_constraint_holds(lower)
+    assert removal_constraint_holds(upper)
+    model.l["T1", "turbidity", 2] = 90
+    assert not removal_constraint_holds(upper)
+    model.l["T1", "turbidity", 2] = 10
+    assert not removal_constraint_holds(lower)
+
+
+def test_no_removal_processes_use_stage_zero_for_outlet(
+    parameters: ModelParameters,
+) -> None:
+    """Without removal stages, untreated inlet load must satisfy outlet limits."""
+    params = without_removal(parameters)
+    params = replace(
+        params,
+        source_quality={**params.source_quality, ("S1", "turbidity"): 10.0},
+    )
+    model = build_model(params)
+    assert len(model.TR) == len(model.TRP) == 0
+    assert set(model.TPI) == {("T1", "turbidity", 0)}
+
+    model.b["S1", "T1"] = 10
+    model.b["S2", "T1"] = 0
+    model.l["T1", "turbidity", 0] = 100
+    assert not removal_constraint_holds(model.quality_upper_bound["T1", "turbidity"])
+
+
+def test_removal_process_inactive_when_outlet_quality_already_met(
+    parameters: ModelParameters,
+) -> None:
+    """No removal processes should activate when inlet quality meets outlet limits."""
+    params = replace(
+        parameters,
+        source_quality={**parameters.source_quality, ("S1", "turbidity"): 5.0},
+        quality_lower_bound={"turbidity": 2.0},
+        quality_upper_bound={"turbidity": 8.0},
+    )
+
+    model, results = solve(params)
+
+    assert results.solver.termination_condition == pyo.TerminationCondition.optimal
+
+    for process in params.removal_processes_by_plant["T1"]:
+        assert pyo.value(model.sigma["T1", process]) == pytest.approx(0.0)
+        assert pyo.value(model.e["T1", process, "turbidity"]) == pytest.approx(0.0)
+
+
+def test_insufficient_removal_capacity_is_infeasible(
+    parameters: ModelParameters,
+) -> None:
+    """The model is infeasible when available removal cannot meet outlet limits.
+
+    The maximum achievable removal is: 10(1 - 0.05) * (1 - 0.05) = 9.025,
+    which exceeds the upper limit of 8.0, so no feasible solution exists.
+    """
+    params = replace(
+        parameters,
+        source_quality={
+            ("S1", "turbidity"): 10.0,
+            ("S2", "turbidity"): 10.0,
+        },
+        quality_lower_bound={"turbidity": 2.0},
+        quality_upper_bound={"turbidity": 8.0},
+        removal_max_fraction={
+            **parameters.removal_max_fraction,
+            ("T1", "sedimentation", "turbidity"): 0.05,
+            ("T1", "filtration", "turbidity"): 0.05,
+        },
+    )
+
+    _, results = solve(params)
+
+    assert results.solver.termination_condition == pyo.TerminationCondition.infeasible
+
+
+def test_removal_required_and_sufficient(
+    parameters: ModelParameters,
+) -> None:
+    """The optimiser activates treatment when needed to meet outlet quality."""
+    params = replace(
+        parameters,
+        source_quality={
+            ("S1", "turbidity"): 10.0,
+            ("S2", "turbidity"): 10.0,
+        },
+        quality_upper_bound={"turbidity": 8.0},
+    )
+
+    model, results = solve(params)
+
+    assert results.solver.termination_condition == pyo.TerminationCondition.optimal
+
+    # 30 ML/day at 10 NTU must be reduced to 8 NTU
+    # Required removal = 30 * (10 - 8) = 60 load units
+    assert pyo.value(model.plant_inflow["T1"]) == pytest.approx(30.0)
+    assert pyo.value(model.sigma["T1", "sedimentation"]) == pytest.approx(1.0)
+    assert pyo.value(model.sigma["T1", "filtration"]) == pytest.approx(0.0)
+    assert pyo.value(model.e["T1", "sedimentation", "turbidity"]) == pytest.approx(60.0)
+    assert pyo.value(model.l["T1", "turbidity", 2]) == pytest.approx(240.0)

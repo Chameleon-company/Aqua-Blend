@@ -845,16 +845,45 @@ def _plant_is_potentially_quality_capable(
     if not connected_sources:
         return False
 
-    # A volume-weighted blend lies inside the connected sources' convex range
-    # for each individual parameter. This is a safe necessary condition only.
+    # Intersect each parameter's source-blend range with the plant's inlet limits,
+    # then account for sequential removal when checking the outlet limits.
+    # These are necessary checks only, the solver determines full feasibility.
     for parameter_id in parameters.quality_parameter_ids:
         values = [
             parameters.source_quality[(source_id, parameter_id)]
             for source_id in connected_sources
         ]
-        if max(values) + _EPSILON < parameters.quality_lower_bound[parameter_id]:
+
+        key = (plant_id, parameter_id)
+
+        source_minimum = min(values)
+        source_maximum = max(values)
+        plant_minimum = parameters.inlet_quality_lb[key]
+        plant_maximum = parameters.inlet_quality_ub[key]
+
+        # Even the highest source concentration is below the inlet minimum.
+        if source_maximum + _EPSILON < plant_minimum:
             return False
-        if min(values) - _EPSILON > parameters.quality_upper_bound[parameter_id]:
+
+        # Even the lowest source concentration exceeds the inlet maximum.
+        if source_minimum > plant_maximum + _EPSILON:
+            return False
+
+        # Keep the overlapping range for the subsequent removal checks.
+        inlet_minimum = max(source_minimum, plant_minimum)
+        inlet_maximum = min(source_maximum, plant_maximum)
+
+        # Maximum removal gives the smallest possible outlet concentration.
+        remaining_fraction = math.prod(
+            1.0 - parameters.removal_max_fraction[plant_id, process_id, parameter_id]
+            for process_id in parameters.removal_process_order[key]
+        )       
+        outlet_minimum = inlet_minimum * remaining_fraction
+        if outlet_minimum > parameters.quality_upper_bound[parameter_id] + _EPSILON:
+            return False
+
+        # With no removal the outlet can be as high as the admissible inlet.
+        if inlet_maximum + _EPSILON < parameters.quality_lower_bound[parameter_id]:
             return False
 
     return True
@@ -862,6 +891,11 @@ def _plant_is_potentially_quality_capable(
 
 def _validate_quality_feasibility(parameters: ModelParameters) -> None:
     """Apply safe necessary checks without pretending to solve blend constraints."""
+
+    # With no demand, every source and plant can remain inactive.
+    if sum(parameters.demand_by_zone.values()) <= _EPSILON:
+        return
+        
     usable_sources = [
         source_id
         for source_id, capacity in parameters.source_max_withdrawal.items()
@@ -878,8 +912,7 @@ def _validate_quality_feasibility(parameters: ModelParameters) -> None:
             for source_id in usable_sources
         ]
         lower = parameters.quality_lower_bound[parameter_id]
-        upper = parameters.quality_upper_bound[parameter_id]
-        if max(values) + _EPSILON < lower or min(values) - _EPSILON > upper:
+        if max(values) + _EPSILON < lower:
             raise PreprocessingError(
                 f"No available source blend can satisfy the global bounds for "
                 f"'{parameter_id}'."

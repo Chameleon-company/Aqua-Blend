@@ -1,26 +1,28 @@
-# Data-Wrangling Conventions (Task 29 - DRAFT v0.3)
+# Data-Wrangling Conventions (Task 29 - DRAFT v0.4)
 
 **Team:** Data Engineering (`Data_sci_scripts/`)
 **Author:** Mukesh Epuri (Data Quality)
-**Status:** Draft v0.3, updated after the second PR review. To be finalised in Sprint 2 together with Task 30 (missing-data, date-gap and sampling-frequency report).
+**Status:** Draft v0.4, updated after the third PR review. To be finalised in Sprint 2 together with Task 30 (missing-data, date-gap and sampling-frequency report).
 **Related work:** Jahan's PR (same data findings) and Asma's ETL pipeline PR. This document is meant to be applied by that ETL.
 **Scope:** Rules for cleaning and standardising water-quality data before it is loaded into `Final_Data`, the agreed ETL target.
 
 > Evidence in this document comes from read-only queries on the `Final_Data` table (32,339 rows, 46 monitoring locations). Nothing in the production database was changed.
 
+> **Current vs proposed.** This document sets the conventions the ETL should apply. Where it describes how `Final_Data` is today, it says **Current**. Everything marked **Proposed** is not implemented yet. The current `Final_Data` schema is described in the PR #62 data dictionary (`Data_sci_scripts/docs/schema/`): it has no quality-flag, original-value or duplicate-review columns or tables.
+
 ---
 
 ## 1. Naming, data types, units and dates
 
-| Rule | Convention |
+| Rule | Convention (target for the ETL) |
 |---|---|
 | Column names | lowercase snake_case, no spaces or special characters |
 | Identifiers | `source_id` and `source_name` are stored as text exactly as issued, trimmed of whitespace, never converted to numbers |
 | Numeric values | stored as numeric types, never text; decimal point is `.` |
-| Dates and times | `measurement_datetime` is stored as a real timestamp in ISO 8601 (`YYYY-MM-DD HH:MM:SS`) |
+| Dates and times | **Proposed:** the ETL converts `measurement_datetime` to a real timestamp in ISO 8601 (`YYYY-MM-DD HH:MM:SS`). **Current:** `Final_Data` stores it as text (see the finding below) |
 | Units | each parameter has one standard unit, recorded in the table below; source values in other units are converted at load time and the conversion is documented |
 
-**Finding:** `measurement_datetime` was stored as **text** in `Final_Data`, not as a timestamp. The ETL should convert it. Timezone handling is still an open question (see section 8).
+**Finding (current):** `measurement_datetime` is stored as **text** in `Final_Data`, not as a timestamp (PR #62 data dictionary). The ETL should convert it. Timezone handling is still an open question (see section 8).
 
 **`Final_Data` columns checked:** `record_id`, `source_id`, `source_name`, `source_type`, `capacity_ml`, `measurement_datetime`, `cost_per_ml`, `ph`, `alkalinity`, `turbidity`, `created_at`, `colour`, `temperature`.
 
@@ -72,6 +74,10 @@ Every value in the current table is already numeric, so this does not apply yet.
 
 ## 4. Duplicates
 
+**Current:** `Final_Data` has a unique constraint on (`source_id`, `measurement_datetime`), and the table has 0 duplicates under this rule.
+
+**Proposed** (to be agreed with the ETL owner and implemented in a follow-up PR; the current ETL does not write to `duplicate_readings`):
+
 - A reading is uniquely identified by `source_id` + `measurement_datetime`.
 - If the ETL meets a second row with the same key, it does not insert it into `Final_Data`. The first row loaded stays in `Final_Data`.
 - If the second row's values are identical, the ETL only logs the duplicate.
@@ -81,8 +87,8 @@ Every value in the current table is already numeric, so this does not apply yet.
   - every reading value of the second row, unchanged (`ph`, `alkalinity`, `turbidity`, `temperature`, `colour`, `capacity_ml`, `cost_per_ml`)
   - the load batch or source file it came from, and the time it was loaded
   - `review_status` (`pending` until a reviewer decides) and `resolution` (which record was used, and why)
-- A reviewer compares both records and decides which one to use. Neither record is deleted. The table name and columns are a proposal, to be confirmed with Asma for the ETL.
-- **Evidence:** the current table has 0 duplicates under this rule.
+- A reviewer compares both records and decides which one to use. Neither record is deleted.
+- The table name, columns and handling are a proposed design only. They will be agreed with the ETL owner before being implemented in a follow-up PR.
 
 ---
 
@@ -135,9 +141,17 @@ The plausible ranges are **data-validation bounds** to catch impossible or suspe
 
 ## 7. Quality flags and audit trail
 
-- Every change or concern is recorded in a quality flag column. Nothing is changed silently.
-- Keep the original value alongside any cleaned value so changes can be traced.
-- The production `Final_Data` table is not edited directly. Cleaning happens in the ETL and in a development database.
+**Current:** the `Final_Data` schema (PR #62) has no quality-flag or original-value columns. Until the design below is agreed, flags are produced as a report output: the Task 30 script writes them to `flagged_rows.csv` (one row per flagged `record_id`). Nothing in `Final_Data` is changed.
+
+**Proposed** (to be agreed with the ETL owner and implemented in a follow-up PR):
+- `Final_Data` is not edited. Its values stay as loaded, so it remains the record of the original values.
+- Flags are stored in a separate table, `data_quality_flags`, with one row per flag:
+  - `record_id` (the `Final_Data` row it refers to), `source_id`, `measurement_datetime`
+  - `field` (for example `ph`, or `row` for a flag on the whole row) and `flag` (a name from the table below)
+  - `original_value` (copied from `Final_Data`) and `cleaned_value` (NULL when the value is set to missing, for example `zero_as_missing`)
+  - `flagged_at` and `etl_run_id`, so each flag can be traced to the ETL run that created it
+- Cleaned data for analysis is built from `Final_Data` plus `data_quality_flags` in the development database, never by overwriting `Final_Data`.
+- Every change or concern gets a flag. Nothing is changed silently.
 
 | Flag | Meaning |
 |---|---|
@@ -171,3 +185,11 @@ The plausible ranges are **data-validation bounds** to catch impossible or suspe
 - v0.1 (Sprint 1): first draft based on read-only checks of `Final_Data`.
 - v0.2 (PR #67 review): units confirmed and written in past tense, zero/NULL and alkalinity notes added, ranges now show references, file to move to `documentation/`.
 - v0.3 (PR #67, Jahan's Task 27 review): all-zero rows keep their raw values and are flagged `all_zero_reading` until the cause is confirmed; Task 30 gap report counts missing dates and suspect dates separately; wording changed to "46 monitoring locations" and "44 stations with daily records"; conflicting duplicates go to a `duplicate_readings` review table.
+- v0.4 (PR #67 review): rules marked Current or Proposed; `measurement_datetime` wording corrected (stored as text today, ETL to convert); quality-flag storage specified as a proposed `data_quality_flags` table; `duplicate_readings` kept as a proposed design for a follow-up PR; schema documentation links from PR #62 kept.
+
+---
+
+## Database Schema Documentation
+
+- [Data Dictionary](docs/schema/data_dictionary.md)
+- [Table Relationships](docs/schema/table_relationships.md)

@@ -5,7 +5,6 @@ from __future__ import annotations
 import pyomo.environ as pyo
 import pytest
 from pyomo.opt import TerminationCondition
-
 from src.model import solve
 from src.preprocessing import ModelParameters
 
@@ -74,6 +73,16 @@ def make_parameters(demand: float = 30.0) -> ModelParameters:
         quality_units={
             "turbidity": "NTU",
         },
+        # No removal processes are needed for these solver tests.
+        inlet_quality_lb={("T1", "turbidity"): 0.0},
+        inlet_quality_ub={("T1", "turbidity"): 5.0},
+        removal_processes_by_plant={"T1": ()},
+        removal_process_order={("T1", "turbidity"): ()},
+        removal_stage_index={},
+        removal_stage_count={("T1", "turbidity"): 0},
+        removal_max_fraction={},
+        removal_fixed_cost={},
+        removal_unit_cost={},
         warnings=(),
     )
 

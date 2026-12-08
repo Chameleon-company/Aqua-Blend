@@ -1,0 +1,962 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[left=28mm,right=28mm,top=20mm,bottom=20mm,
+headheight=14pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,booktabs,tabularx,array}
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage{fancyhdr}
+\usepackage[unicode,hypertexnames=false,colorlinks=true,linkcolor=teal!60!black,
+citecolor=teal!60!black,urlcolor=teal!60!black]{hyperref}
+
+\definecolor{accent}{HTML}{176B70}
+\definecolor{shade}{HTML}{F0F5F7}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{2em}
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.2}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0pt}
+
+\newcommand{\flowunit}{\mathrm{ML/day}}
+\newcommand{\tloadunit}{\mathrm{NTU}\cdot\mathrm{ML/day}}
+\newcommand{\aloadunit}{\mathrm{kg}_{\mathrm{eq}}/\mathrm{day}}
+\newcommand{\turbunit}{\mathrm{NTU}}
+\newcommand{\alkunit}{\mathrm{mg/L\ as\ CaCO_3}}
+\newcommand{\assump}[2]{%
+\par\begingroup\bfseries\boldmath
+Assumption \S6.8 #1: #2\par\endgroup}
+\newcommand{\src}[2]{%
+\par\noindent\textbf{Equation~(#1) of the formulation}%
+~\cite[#2]{formulation}.\par\nobreak}
+
+\title{\textbf{AquaBlend - MILP: Hand-Checked Sequential Removal Example With Removal Optimisation}}
+\author{Ha Nguyen}
+\date{November 2026}
+
+\begin{document}
+
+\maketitle
+
+
+\section{Problem and inputs}
+\subsection*{Problem}
+This hand-worked example optimises sequential treatment of turbidity and
+alkalinity with one source, one plant and one zone. A small MILP chooses
+process operating flags and reduction amounts to meet the stated outlet
+test limits at minimum removal cost. Bold notes identify applications
+of Section~6.8. The example checks the mathematical consequences
+of these assumptions; it does not validate them as plant data.
+
+A single source \(s\) supplies one treatment plant \(t\), which serves
+one demand zone \(z\). The source-to-plant flow is fixed at
+\(b_{st}=10\,\flowunit\), and zone demand is
+\(D_z=10\,\flowunit\). Set \(X=\mathrm{turbidity}\) and
+\(Y=\mathrm{alkalinity}\). The source quality values are
+\[
+Q_{sX}=8.8\,\turbunit,\qquad Q_{sY}=9\,\alkunit.
+\]
+These aliases denote formulation parameters \(p=\mathrm{turb}\)
+and \(p=\mathrm{alk}\). The abstract installed stages follow
+\(R_1\to R_2\to R_3\).
+
+\begin{center}
+\begin{tikzpicture}[
+>=Stealth,thick,
+stage/.style={draw=accent,fill=shade,minimum width=16mm,
+minimum height=12mm,align=center,font=\small},
+point/.style={circle,draw=accent,minimum size=10mm,font=\small},
+lab/.style={fill=white,inner sep=2pt,font=\small}]
+\node[point] (s) at (0,0) {$s$};
+\node[stage] (r1) at (2.5,0) {$R_1$\\$X,Y$};
+\node[stage] (r2) at (5,0) {$R_2$\\$X$};
+\node[stage] (r3) at (7.5,0) {$R_3$\\$X,Y$};
+\node[point] (z) at (10,0) {$z$};
+\draw[accent,dashed,rounded corners] (1.35,-0.95) rectangle (8.65,0.95);
+\draw[->] (s)--node[lab,above] {$b_{st}=10$}(r1);
+\draw[->] (r1)--(r2);
+\draw[->] (r2)--(r3);
+\draw[->] (r3)--node[lab,above] {$c_{tz}$}(z);
+\node[font=\small,fill=white] at (5,0.95) {Plant $t$};
+\node[font=\small] at (0,-0.95) {One source};
+\node[font=\small] at (10,-0.95) {One demand zone};
+\end{tikzpicture}
+\end{center}
+\textbf{Figure 1.} All flow labels are in ML/day. Installed processes
+remain in this physical order; their operating states are decisions.
+
+\subsection*{Given treatment data}
+The maximum fractions \(H_{trp}\), fixed operating costs \(F_{tr}\)
+and unit removal costs \(C_{trp}\) are:
+\begin{center}
+\begin{tabularx}{\linewidth}{lXXXXX}
+\toprule
+\textbf{Process} & \(H_{trX}\) & \(H_{trY}\) &
+\shortstack{\(F_{tr}\)\\(\$/day)} &
+\(C_{trX}\) & \(C_{trY}\)\\
+\midrule
+\(R_1\) & 0.25 & 0.20 & 30 & 1 & 1\\
+\(R_2\) & 0.50 & 0 & 40 & 2 & -\\
+\(R_3\) & 0.40 & 0.25 & 50 & 4 & 4\\
+\bottomrule
+\end{tabularx}
+\end{center}
+The \(R_2,Y\) pair has no reduction variable. Unit costs for \(X\)
+are in \$/(NTU\(\cdot\)ML); those for \(Y\) are in
+\$/kg\(_{\mathrm{eq}}\), meaning kg CaCO\(_3\)-equivalent capacity.
+Each fixed cost is paid once per physical process. \(H\) is a maximum
+capability; actual reductions are decisions, not input data.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{lXX}
+\toprule
+\textbf{Quality interval} & \(X\): turbidity & \(Y\): alkalinity\\
+\midrule
+Accepted plant inlet & 0-10 NTU & 0-12 mg/L as CaCO\(_3\)\\
+Illustrative outlet interval & 0-3 NTU & 0-7 mg/L as CaCO\(_3\)\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The source and plant are active: \(\alpha_s=\beta_t=1\).
+Source withdrawal and plant throughput bounds are both 0-12 ML/day,
+and both arc capacities are 12 ML/day. No chemical dosing is available
+in this example: $\mathcal{K}_t=\emptyset$.
+All values, costs and quality limits are synthetic test inputs,
+not validated plant data or regulatory limits. The illustrative zero
+alkalinity lower bound and a positive-lower-bound extension are
+discussed later.
+
+\section{Quality parameters and units}
+\subsection*{Turbidity: an optical quality reading}
+Turbidity describes water clarity through light scattering and is
+reported here in nephelometric turbidity units (NTU). The formulation discusses turbidity in
+Section~6.2, p.~9, and its load-based cost interpretation in
+Section~2.2, p.~3~\cite{formulation}.
+
+For this model, multiplying turbidity by flow defines a
+\emph{quality-load proxy} in NTU\(\cdot\)ML/day. This is not a
+sediment mass in kg/day. There is no general unit conversion from NTU
+to mg/L of suspended solids: a relationship would require supporting
+measurements for the water and treatment conditions.
+
+Consequently, \(e_{trX}\) means a reduction in the modelled turbidity
+proxy, and \(H_{trX}\) is a maximum fractional reduction of that proxy.
+Using a linear proxy and fixed fractions is a modelling assumption;
+it does not establish a physical mass balance for suspended solids.
+The present case has one source, so it does not test whether turbidity
+mixes linearly when several different sources are blended.
+
+\subsection*{Alkalinity: acid-neutralising capacity}
+Alkalinity describes acid-neutralising capacity. It can be reported
+in mg/L as calcium carbonate (CaCO\(_3\)), as used here
+\cite{usgs-alkalinity}. The CaCO\(_3\) basis is an equivalent-capacity
+reporting scale; it does not mean that all alkalinity is physically
+present as dissolved CaCO\(_3\).
+
+Multiplying this value by flow gives a daily equivalent-capacity load.
+We abbreviate its unit as kg\(_{\mathrm{eq}}\)/day, meaning kg
+CaCO\(_3\)-equivalent/day. Thus \(e_{trY}\) is a reduction in
+alkalinity capacity on that basis, rather than a measured mass of
+one named contaminant.
+
+The formulation's Section~6.3, p.~9, allows both alkalinity reduction
+and supported chemical additions. In this removal-only example,
+$\mathcal{K}_t=\emptyset$, so no chemical can increase alkalinity.
+Alkalinity is not something that is always undesirable: a real plant
+may need a lower bound, as well as an upper bound, to preserve its
+intended operating conditions. Those limits must come from the PO
+or nominated water-treatment expert.
+
+
+\subsection*{A unit map for reading the calculations}
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{lYY}
+\toprule
+\textbf{Quantity}&\textbf{Turbidity, \(X\)}&\textbf{Alkalinity, \(Y\)}\\
+\midrule
+Source or reported quality&NTU&mg/L as CaCO\(_3\)\\
+Stage load \(\ell\)&NTU\(\cdot\)ML/day, a proxy&kg\(_{\mathrm{eq}}\)/day\\
+Reduction \(e\)&NTU\(\cdot\)ML/day&kg\(_{\mathrm{eq}}\)/day\\
+Unit cost \(C_{trp}\)&\$/(NTU\(\cdot\)ML)&\$/kg\(_{\mathrm{eq}}\)\\
+Maximum fraction \(H\)&Dimensionless&Dimensionless\\
+Plant flow&10 ML/day&The same 10 ML/day\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Only monetary costs are added across parameters in the objective.
+A turbidity-proxy load and an alkalinity-equivalent load are not
+added together as a physical mass.
+
+\section{Model and interpretation}
+
+\subsection*{Example-specific notation}
+
+Notation follows Section~2 (Tables~1-3) of the
+formulation~\cite{formulation}. The following shorthand
+is introduced for this worked example.
+
+For the fixed one-source configuration, abbreviate the actual
+plant inflow as
+\[
+V := \sum_{s\in \mathcal{S}} b_{st}
+   = 10\,\mathrm{ML/day}.
+\]
+Here, \(V\) is the actual flow, while
+\(\underline V_t\) and \(\overline V_t\) are the
+plant's lower and upper throughput bounds.
+
+For the hand calculations, define
+\[
+\sigma_i := \sigma_{tR_i},
+\qquad
+x_i := e_{tR_iX},
+\qquad i=1,2,3,
+\]
+and
+\[
+y_1 := e_{tR_1Y},
+\qquad
+y_3 := e_{tR_3Y}.
+\]
+Thus, \(\sigma_i\) indicates whether physical process
+\(R_i\) operates. The variables \(x_i\) represent
+turbidity-proxy reductions in NTU\(\cdot\)ML/day,
+while \(y_1\) and \(y_3\) represent alkalinity reductions
+in kg CaCO\(_3\)-equivalent/day.
+
+There is no \(y_2\) variable because \(R_2\) does not
+reduce alkalinity in this example. These subscripts
+identify physical processes: \(y_3\) belongs to
+physical process \(R_3\), which is the second relevant
+removal stage for alkalinity.
+
+The three operating flags and five reduction amounts
+are optimisation decisions:
+\[
+\sigma_i\in\{0,1\},
+\qquad
+x_1,x_2,x_3,y_1,y_3\ge0.
+\]
+
+For reporting at each physical point, \(L_X\) and
+\(L_Y\) label the remaining model loads; they are not
+additional independent decision variables. Define
+\[
+C_X := \frac{L_X}{V},
+\qquad
+C_Y := \frac{L_Y}{V}.
+\]
+The reported values \(C_X\) and \(C_Y\) are expressed
+in NTU and mg/L as CaCO\(_3\), respectively.
+For a parameter-specific state, the corresponding shorthand is
+\[
+C^j_{tp}:=\frac{\ell^j_{tp}}{V},\qquad V>0.
+\]
+The index \(j=0\) denotes the inlet, \(j=1,\ldots,n_{tp}\)
+denotes the relevant removal stages, and \(j=n_{tp}+1\) denotes
+the final treated state. Therefore, a physical process may have
+different local indices for different parameters. The original notation \(C_{trp}\) continues to
+denote the unit removal cost, distinct from these quality values.
+
+\(Z_{\mathrm{rem}}\) denotes the daily
+removal-cost objective, comprising fixed process
+operating costs and variable reduction costs.
+It is measured in \$/day.
+
+
+\subsection*{What is fixed and what is optimised}
+The fixed source inflow removes source-allocation decisions from this
+instance. Process order, capabilities, costs and quality bounds are
+input data. The three operating flags and five removal amounts defined
+above remain decisions. The remaining stage loads follow from the
+load balances. The model is a MILP because binary and continuous
+decisions are optimised together.
+
+\subsection*{Fixed network flows}
+With the given single source, the actual inflow defined above is
+\[
+V=b_{st}=10\,\flowunit.
+\]
+The number 10 is specified in the problem; the number of sources
+does not determine it.
+
+\src{6}{Section~5, p.~5}
+\begin{equation}
+\sum_{z\in \mathcal{Z}}c_{tz}=\sum_{s\in \mathcal{S}}b_{st}.
+\tag{6}
+\end{equation}
+With one outlet, this gives \(c_{tz}=10\,\flowunit\).
+Source conservation, Equation~(7), p.~6, gives
+\(a_s=\sum_t b_{st}=10\,\flowunit\).
+The fixed network constraints specialise as follows:
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{lY}
+\toprule
+\textbf{Source equation} & \textbf{Specialisation and numerical check}\\
+\midrule
+(3), p.~5 & Demand: \(c_{tz}\ge D_z\), so \(10\ge10\).\\
+(4), p.~5 & Source capacity:
+\(\underline W_s\alpha_s\le a_s\le\overline W_s\alpha_s\),
+so \(0(1)\le10\le12(1)\).\\
+(5), p.~5 & Plant capacity:
+\(\underline V_t\beta_t\le V\le\overline V_t\beta_t\),
+so \(0(1)\le10\le12(1)\).\\
+(8), p.~6 & Source arc:
+\(b_{st}\le\min\{L_{st},\overline W_s,\overline V_t\}\alpha_s\),
+so \(10\le\min\{12,12,12\}(1)=12\).\\
+(9), p.~6 & Plant arc:
+\(c_{tz}\le\min\{L_{tz},\overline V_t\}\beta_t\),
+so \(10\le\min\{12,12\}(1)=12\).\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\assump{(v), (vi)}{The full 10 ML/day follows the same treatment
+path and no water is lost through removal. The same actual flow
+\(V=10\) is used at every physical point.}
+
+\subsection*{Incoming loads and units}
+\src{12}{Section~5, p.~6}
+\begin{equation}
+\ell^0_{tp}=\sum_{s\in \mathcal{S}}Q_{sp}b_{st}.
+\tag{12}
+\end{equation}
+For one source, substitute the given quality values and flow:
+\[
+\begin{aligned}
+\ell^0_{tX}&=8.8(10)=88\,\tloadunit,\\
+\ell^0_{tY}&=9(10)=90\,\aloadunit.
+\end{aligned}
+\]
+For turbidity, \(8.8\,\mathrm{NTU}\times10\,\mathrm{ML/day}\)
+directly gives 88 NTU\(\cdot\)ML/day. No conversion to kg is made.
+For alkalinity, the CaCO\(_3\)-equivalent unit conversion is
+\[
+\begin{aligned}
+1\,\frac{\mathrm{mg}_{\mathrm{eq}}}{\mathrm L}
+\times1\,\frac{\mathrm{ML}}{\mathrm{day}}
+&=1\,\frac{\mathrm{mg}_{\mathrm{eq}}}{\mathrm L}
+\times10^6\,\frac{\mathrm L}{\mathrm{day}}\\
+&=10^6\,\frac{\mathrm{mg}_{\mathrm{eq}}}{\mathrm{day}}
+=1\,\frac{\mathrm{kg}_{\mathrm{eq}}}{\mathrm{day}}.
+\end{aligned}
+\]
+Capital \(\mathrm M\) in ML means one million litres.
+The subscript eq denotes the same CaCO\(_3\)-equivalent reporting
+basis throughout the alkalinity calculation.
+
+\src{10}{Section~5, p.~6}
+\begin{equation}
+\underline I_{tp}\sum_s b_{st}
+\le\sum_s Q_{sp}b_{st}
+\le\overline I_{tp}\sum_s b_{st}.
+\tag{10}
+\end{equation}
+The inlet checks are
+\[
+X:\ 0(10)\le88\le10(10),\qquad
+Y:\ 0(10)\le90\le12(10).
+\]
+Both hold. These are plant inlet limits; outlet limits are checked
+after treatment.
+
+\subsection*{Physical order and parameter-specific stages}
+The installed set is \(\mathcal R_t=\{R_1,R_2,R_3\}\), with the
+given physical order \(R_1\to R_2\to R_3\).
+
+\assump{(i), (ii), (vii)}{Processes are sequential.
+\(R_1\) and \(R_3\) each act on both parameters.
+Each parameter retains the physical order and includes only
+the processes that affect it.}
+Consequently,
+\[
+\mathcal R_{tX}=(R_1,R_2,R_3),\quad n_{tX}=3,\qquad
+\mathcal R_{tY}=(R_1,R_3),\quad n_{tY}=2.
+\]
+At physical \(R_3\), the local stage index is 3 for \(X\) and 2
+for \(Y\). Water passes through physical \(R_2\), but its \(Y\)
+load is unchanged there. Switching a process off forces its removal
+to zero; it does not optimise or rearrange the installed order.
+
+\subsection*{Removal balances and capabilities}
+The relevant non-negativity components of Equation~(2), Section~5,
+p.~5, are \(e_{trp}\ge0\) and \(\ell^j_{tp}\ge0\).
+The operating flags are binary as defined in Table~3, Section~2.3,
+pp.~3-4 of the formulation.
+
+\src{13}{Section~5, p.~6}
+\begin{equation}
+\ell^j_{tp}=\ell^{j-1}_{tp}-e_{tr_jp},
+\qquad j=1,\ldots,n_{tp}.
+\tag{13}
+\end{equation}
+\src{14}{Section~5, p.~6}
+\begin{equation}
+e_{tr_jp}\le H_{tr_jp}\ell^{j-1}_{tp},
+\qquad j=1,\ldots,n_{tp}.
+\tag{14}
+\end{equation}
+
+\assump{(iii), (iv)}{Every capability bound uses the load
+arriving from the preceding relevant process and its fixed known
+maximum fraction. Actual removal may be smaller than this maximum.}
+
+Applying Equation~(13), the \(X\) loads are
+\[
+\ell^1_{tX}=88-x_1,\quad
+\ell^2_{tX}=88-x_1-x_2,\quad
+\ell^3_{tX}=88-x_1-x_2-x_3.
+\]
+Equation~(14) therefore gives
+\[
+\begin{aligned}
+x_1&\le0.25(88)=22,\\
+x_2&\le0.50(88-x_1)=44-0.50x_1,\\
+x_3&\le0.40(88-x_1-x_2)
+=35.2-0.40x_1-0.40x_2.
+\end{aligned}
+\]
+For \(Y\), the corresponding loads are
+\[
+\ell^1_{tY}=90-y_1,\qquad
+\ell^2_{tY}=90-y_1-y_3.
+\]
+Its capability constraints are
+\[
+y_1\le0.20(90)=18,\qquad
+y_3\le0.25(90-y_1)=22.5-0.25y_1.
+\]
+The preceding \(Y\) state at \(R_3\) is \(\ell^1_{tY}\),
+because \(R_2\) is absent from \(\mathcal R_{tY}\).
+
+\subsection*{Binary activation}
+\src{15}{Section~5, p.~7}
+\begin{equation}
+e_{tr_jp}\le H_{tr_jp}\overline I_{tp}\overline V_t\sigma_{tr_j}.
+\tag{15}
+\end{equation}
+Use the supplied inlet upper bounds \(\overline I_{tX}=10\,\turbunit\),
+\(\overline I_{tY}=12\,\alkunit\) and maximum plant throughput
+\(\overline V_t=12\,\flowunit\). Substitution gives
+\[
+\begin{aligned}
+x_1&\le0.25(10)(12)\sigma_1=30\sigma_1,&
+y_1&\le0.20(12)(12)\sigma_1=28.8\sigma_1,\\
+x_2&\le0.50(10)(12)\sigma_2=60\sigma_2,\\
+x_3&\le0.40(10)(12)\sigma_3=48\sigma_3,&
+y_3&\le0.25(12)(12)\sigma_3=36\sigma_3.
+\end{aligned}
+\]
+When \(\sigma_i=0\), non-negativity and these bounds force the
+corresponding removals to zero. When \(\sigma_i=1\), the stage-specific
+capability bounds still apply.
+
+\assump{(ii)}{A physical process can act on more than one
+quality parameter: \(R_1\) and \(R_3\) each act on both \(X,Y\).}
+The source defines one process operating flag in Table~3 and one fixed
+process-cost term in Equation~(1). Accordingly, \(x_1,y_1\) share
+\(\sigma_1\), and \(x_3,y_3\) share \(\sigma_3\); each fixed process
+cost is charged once, rather than once per parameter.
+
+The capability and activation bounds are separate linear constraints.
+No product of a remaining-load variable and a binary flag is introduced.
+Equation~(15) uses the maximum throughput 12; reported quality values
+use the actual throughput 10. The numerical activation coefficients
+for \(x_i\) have turbidity-proxy units, while those for \(y_i\)
+have alkalinity-equivalent units.
+
+\subsection*{Final quality constraints}
+\src{21}{Section~5, p.~8}
+\begin{equation}
+\ell^{n_{tp}+1}_{tp}=\ell^{n_{tp}}_{tp}
++\sum_{c\in \mathcal{K}_t}\eta_{cp}m_{tc}.
+\tag{21}
+\end{equation}
+For alkalinity specifically, the source also states
+\src{23}{Section~6.3, p.~9}
+\begin{equation}
+\ell^{n_{t,\mathrm{alk}}+1}_{t,\mathrm{alk}}
+=\ell^{n_{t,\mathrm{alk}}}_{t,\mathrm{alk}}
++\sum_{c\in \mathcal{K}_t}\eta_{c,\mathrm{alk}}m_{tc}.
+\tag{23}
+\end{equation}
+Here $\mathcal{K}_t=\emptyset$, so the chemical sum is zero. In the
+source's final-stage convention,
+\[
+\ell^4_{tX}=\ell^3_{tX}=88-x_1-x_2-x_3,\qquad
+\ell^3_{tY}=\ell^2_{tY}=90-y_1-y_3.
+\]
+
+\src{22}{Section~5, p.~8}
+\begin{equation}
+\underline Q_p\sum_s b_{st}
+\le\ell^{n_{tp}+1}_{tp}
+\le\overline Q_p\sum_s b_{st}.
+\tag{22}
+\end{equation}
+Substitute \(V=10\), the outlet limits and the final loads:
+\[
+\begin{aligned}
+0&\le88-x_1-x_2-x_3\le3(10)=30,\\
+0&\le90-y_1-y_3\le7(10)=70.
+\end{aligned}
+\]
+Equivalently, the required total removals satisfy
+\[
+58\le x_1+x_2+x_3\le88,\qquad
+20\le y_1+y_3\le90.
+\]
+For example, at least \(88-30=58\,\tloadunit\) of the turbidity
+proxy must be reduced. The alkalinity reduction must be at least
+\(90-70=20\,\aloadunit\). These inequalities specify acceptable
+quality for this numerical case; the cost
+objective decides how the required removal is distributed.
+
+\subsection*{Removal cost objective}
+\textbf{Use the removal terms of Equation~(1)}, Section~4,
+p.~5 of the formulation~\cite{formulation}. For this single plant,
+\[
+\min Z_{\mathrm{rem}}=
+\sum_{r\in\mathcal R_t}F_{tr}\sigma_{tr}
++\sum_{p\in\{X,Y\}}\sum_{r\in\mathcal R_{tp}}C_{trp}e_{trp}.
+\]
+The source, plant and arc contributions to the full objective are
+constant for the fixed flows and fixed source/plant activations.
+Removing that additive constant preserves the optimal removal decisions.
+All costs reported below are \emph{removal costs}, in \$/day.
+
+Insert the numerical fixed and unit costs, we have:
+\[
+\min Z_{\mathrm{rem}}=
+30\sigma_1+40\sigma_2+50\sigma_3
++x_1+2x_2+4x_3+y_1+4y_3.
+\]
+The turbidity cost multiplies \$/(NTU\(\cdot\)ML) by
+NTU\(\cdot\)ML/day. The alkalinity cost multiplies
+\$/kg\(_{\mathrm{eq}}\) by kg\(_{\mathrm{eq}}\)/day.
+Both products are in \$/day, so the objective is dimensionally consistent.
+Fixed costs are charged once per process, not once per parameter.
+
+\section{The complete reduced MILP}
+From the preceding results, we can now formulate the
+complete reduced MILP for the removal optimisation problem.
+
+\[
+\begin{aligned}
+\min\quad &30\sigma_1+40\sigma_2+50\sigma_3
++x_1+2x_2+4x_3+y_1+4y_3\\[3pt]
+\text{subject to}\quad
+&x_1\le22,\\
+&0.50x_1+x_2\le44,\\
+&0.40x_1+0.40x_2+x_3\le35.2,\\
+&y_1\le18,\\
+&0.25y_1+y_3\le22.5,\\[3pt]
+&x_1\le30\sigma_1,\qquad y_1\le28.8\sigma_1,\\
+&x_2\le60\sigma_2,\\
+&x_3\le48\sigma_3,\qquad y_3\le36\sigma_3,\\[3pt]
+&58\le x_1+x_2+x_3\le88,\\
+&20\le y_1+y_3\le90,\\[3pt]
+&x_1,x_2,x_3,y_1,y_3\ge0,\\
+&\sigma_1,\sigma_2,\sigma_3\in\{0,1\}.
+\end{aligned}
+\]
+All constraints are linear. Intermediate remaining loads are recovered
+from Equation~(13). They are non-negative because each removal is
+non-negative and bounded by a fraction between zero and one of its
+arriving load. The final non-negativity requirements are also explicit
+in the total-removal upper bounds.
+
+Neither the five removal amounts nor the three operating flags have
+been prescribed. They must be obtained by solving this optimisation
+problem. The following hand solution proves its global optimum.
+
+\section{Hand solution and global optimality}
+\subsection*{Feasibility of the operating patterns}
+There are only \(2^3=8\) binary operating patterns.
+For a chosen pattern, the lowest attainable outlet load is obtained
+by applying each active process at its maximum fraction. From
+Equations~(13)-(14),
+\[
+L_{X,\min}
+=88\prod_{i:\,\sigma_i=1}(1-H_{tR_iX}),\qquad
+L_{Y,\min}
+=90\prod_{i:\,\sigma_i=1}(1-H_{tR_iY}).
+\]
+These are feasibility-screening identities derived by repeated
+application of the source equations, not additional numbered source
+equations. For an active process, Equation~(15) does not further
+restrict these maxima: the largest possible incoming loads,
+88 and 90, are below the activation-bound load bases
+\(10(12)=120\) and \(12(12)=144\), respectively.
+An empty product equals one. For \(Y\), the factor at
+\(R_2\) is one because \(H_{tR_2Y}=0\).
+
+\assump{(i), (iii), (iv)}{Successive maximum fractions act on
+the remaining load in the supplied sequence, not repeatedly on the
+original inlet load.}
+
+For example, with only \(R_2,R_3\) operating,
+\[
+L_{X,\min}=88(1-0.50)(1-0.40)=26.4\,\tloadunit,
+\]
+\[
+L_{Y,\min}=90(1-0.25)=67.5\,\aloadunit.
+\]
+These are below the respective upper limits
+30 NTU\(\cdot\)ML/day and 70 kg\(_{\mathrm{eq}}\)/day.
+With only \(R_1,R_2\) operating, however,
+\[
+L_{X,\min}=88(0.75)(0.50)=33>30,\qquad
+L_{Y,\min}=90(0.80)=72>70,
+\]
+so that pattern cannot meet the outlet limits.
+
+\begin{center}
+\small
+\begin{tabular}{cccrrl}
+\toprule
+\(\sigma_1\)&\(\sigma_2\)&\(\sigma_3\)&
+\shortstack{Lowest \(X\) proxy\\NTU\(\cdot\)ML/day}&
+\shortstack{Lowest \(Y\) load\\kg\(_{\mathrm{eq}}\)/day}&\textbf{Quality feasible?}\\
+\midrule
+0&0&0&88&90&No: \(X,Y\)\\
+0&0&1&52.8&67.5&No: \(X\)\\
+0&1&0&44&90&No: \(X,Y\)\\
+0&1&1&26.4&67.5&Yes\\
+1&0&0&66&72&No: \(X,Y\)\\
+1&0&1&39.6&54&No: \(X\)\\
+1&1&0&33&72&No: \(X,Y\)\\
+1&1&1&19.8&54&Yes\\
+\bottomrule
+\end{tabular}
+\end{center}
+Thus only \((0,1,1)\) and \((1,1,1)\) require cost optimisation.
+The table's lowest-load values describe maximum-removal operation;
+least-cost removals are determined below. In this example, the two
+parameters have separate removal-amount constraints once the common
+operating pattern is fixed, so their capability limits can be attained
+simultaneously.
+
+\subsection*{Cost minimum with \(R_1\) off: \((0,1,1)\)}
+Activation forces \(x_1=y_1=0\). For \(X\), the quality constraint
+requires \(x_2+x_3\ge58\), and capability gives \(x_2\le44\).
+The variable \(X\)-removal cost therefore satisfies
+\[
+\begin{aligned}
+Z_X&=2x_2+4x_3\\
+&=4(x_2+x_3)-2x_2\\
+&\ge4(58)-2x_2\\
+&\ge232-2(44)=144\ \text{\$/day}.
+\end{aligned}
+\]
+The lower bound is attained by
+\[
+x_2=44,\qquad x_3=58-44=14.
+\]
+Its stage checks are
+\[
+x_2=44\le0.50(88)=44,\qquad
+x_3=14\le0.40(88-44)=17.6.
+\]
+The turbidity outlet proxy is \(88-44-14=30\,\tloadunit\).
+
+For \(Y\), only \(R_3\) removes any load, so
+\[
+y_3\ge20,\qquad Z_Y=4y_3\ge80\ \text{\$/day}.
+\]
+Choose \(y_3=20\), which satisfies
+\(20\le0.25(90)=22.5\). The alkalinity outlet load is
+70 kg\(_{\mathrm{eq}}\)/day.
+All non-zero removals also satisfy their activation bounds
+\(44\le60\), \(14\le48\), \(20\le36\).
+
+The fixed cost is \(40+50=90\) \$/day. Thus the attained lower bound is
+\[
+Z_{\mathrm{rem}}^{(0,1,1)}=90+144+80=314\ \text{\$/day}.
+\]
+This is the minimum for this operating pattern, not just the cost
+of an arbitrary feasible plan.
+
+\subsection*{Cost minimum with all processes on: \((1,1,1)\)}
+For \(X\), use \(x_1+x_2+x_3\ge58\),
+\(x_2\le44-0.50x_1\), and \(x_1\le22\):
+\[
+\begin{aligned}
+Z_X&=x_1+2x_2+4x_3\\
+&=4(x_1+x_2+x_3)-3x_1-2x_2\\
+&\ge232-3x_1-2x_2\\
+&\ge232-3x_1-2(44-0.50x_1)\\
+&=144-2x_1\\
+&\ge144-2(22)=100\ \text{\$/day}.
+\end{aligned}
+\]
+Equality is attained by
+\[
+x_1=22,\qquad x_2=33,\qquad x_3=3.
+\]
+These values reduce the turbidity proxy by exactly
+\(22+33+3=58\,\tloadunit\).
+The arriving proxies are 88, 66 and 33 NTU\(\cdot\)ML/day,
+respectively, and
+their capability checks are
+\[
+22\le0.25(88)=22,\quad
+33\le0.50(66)=33,\quad
+3\le0.40(33)=13.2.
+\]
+
+For \(Y\), use \(y_1+y_3\ge20\) and \(y_1\le18\):
+\[
+\begin{aligned}
+Z_Y&=y_1+4y_3\\
+&=4(y_1+y_3)-3y_1\\
+&\ge80-3y_1\\
+&\ge80-3(18)=26\ \text{\$/day}.
+\end{aligned}
+\]
+Equality is attained by
+\[
+y_1=18,\qquad y_3=2.
+\]
+The capability checks are
+\[
+18\le0.20(90)=18,\qquad
+2\le0.25(90-18)=18.
+\]
+The alkalinity load remains 72 kg\(_{\mathrm{eq}}\)/day through
+physical \(R_2\), and becomes \(72-2=70\,\aloadunit\) after \(R_3\).
+
+The fixed cost is \(30+40+50=120\) \$/day. The attained lower bound is
+\[
+Z_{\mathrm{rem}}^{(1,1,1)}=120+100+26=246\ \text{\$/day}.
+\]
+The same operating flags support both parameter solutions, so
+the two attained variable-cost bounds hold simultaneously.
+
+\subsection*{Global optimality}
+Six operating patterns are infeasible. The minimum costs for the
+remaining two patterns have both been proved and attained.
+All costs in the following table are in \$/day.
+\begin{center}
+\begin{tabular}{crrr}
+\toprule
+\textbf{Operating pattern} & \textbf{Fixed cost} &
+\textbf{Variable cost} & \textbf{Minimum total}\\
+\midrule
+\((0,1,1)\) & 90 & 224 & 314\\
+\((1,1,1)\) & 120 & 126 & 246\\
+\bottomrule
+\end{tabular}
+\end{center}
+Therefore,
+\[
+\sigma_1=\sigma_2=\sigma_3=1,\qquad
+Z_{\mathrm{rem}}^*=246\ \text{\$/day}.
+\]
+The optimal removal decisions, in the original notation, are
+\[
+(e_{tR_1X},e_{tR_2X},e_{tR_3X})=(22,33,3)\,\tloadunit,
+\]
+\[
+(e_{tR_1Y},e_{tR_3Y})=(18,2)\,\aloadunit.
+\]
+
+\textbf{Direct substitution into the objective function.}
+
+Substituting the optimal decisions
+\[
+(\sigma_1,\sigma_2,\sigma_3)=(1,1,1),
+\qquad
+(x_1,x_2,x_3)=(22,33,3),
+\qquad
+(y_1,y_3)=(18,2)
+\]
+into the removal-cost objective gives
+\[
+\begin{aligned}
+Z_{\mathrm{rem}}^*
+&=30\sigma_1+40\sigma_2+50\sigma_3
+  +x_1+2x_2+4x_3+y_1+4y_3\\
+&=30(1)+40(1)+50(1)\\
+&\quad+1(22)+2(33)+4(3)+1(18)+4(2)\\
+&=30+40+50+22+66+12+18+8\\
+&=120+126\\
+&=246\ \text{\$/day}.
+\end{aligned}
+\]
+
+This direct evaluation confirms the objective value
+obtained from the separate fixed and variable cost
+calculations above.
+
+Turning \(R_1\) on raises fixed cost by 30 \$/day but reduces the
+minimum variable cost by \(224-126=98\) \$/day. Its net saving is
+\(98-30=68\) \$/day. Therefore, all three processes are selected
+by the optimisation; their operating flags were not fixed in advance.
+
+The strict cost comparison and the equality conditions in the lower-bound
+proofs determine a unique operating pattern and unique values of the
+five removal amounts for this numerical instance.
+
+\section{Stage-by-stage calculation at the optimum}
+The hand solution gives the optimal removal amounts. Apply
+Equation~(13) to obtain the remaining load at each relevant stage,
+then use the reporting identities defined above to divide by the
+unchanged flow \(V=10\,\flowunit\). For alkalinity, the numerical
+ratio in kg\(_{\mathrm{eq}}\)/ML equals that in
+mg\(_{\mathrm{eq}}\)/L, by the unit conversion already shown.
+
+\subsection*{After \(R_1\)}
+\textbf{Apply Equation~(13)} with the optimal removals 22 and 18:
+\[
+\begin{aligned}
+\ell^1_{tX}&=88-22=66\,\tloadunit,\\
+\ell^1_{tY}&=90-18=72\,\aloadunit.
+\end{aligned}
+\]
+\assump{(ii), (v), (vi)}{The same physical process treats both
+parameters in the complete water stream, with no water loss.}
+Therefore,
+\[
+\begin{aligned}
+C^1_{tX}&=66/10=6.6\,\turbunit,\\
+C^1_{tY}&=72/10=7.2\,\alkunit.
+\end{aligned}
+\]
+
+\subsection*{After \(R_2\)}
+For \(X\), Equation~(13) gives
+\[
+\ell^2_{tX}=66-33=33\,\tloadunit,\qquad
+C^2_{tX}=33/10=3.3\,\turbunit.
+\]
+\assump{(iii), (vii)}{The \(X\) calculation starts from the
+remaining load after \(R_1\). Physical \(R_2\) has no \(Y\)-removal
+stage, so the last relevant \(Y\) load stays at \(\ell^1_{tY}=72\).}
+Thus the physical \(Y\) values after \(R_2\) are still
+\(72\,\aloadunit\) and \(7.2\,\alkunit\).
+
+\subsection*{After \(R_3\) and at the outlet}
+\textbf{Apply Equation~(13)} at local \(X\)-stage 3 and
+local \(Y\)-stage 2:
+\[
+\begin{aligned}
+\ell^3_{tX}&=33-3=30\,\tloadunit,\\
+\ell^2_{tY}&=72-2=70\,\aloadunit.
+\end{aligned}
+\]
+\assump{(iv)}{The actual removals at \(R_3\) are below their
+maximum capabilities: \(3<13.2\) for \(X\), and \(2<18\) for \(Y\).
+The maximum fractions do not force maximum actual removal.}
+Equation~(21), with zero chemical contribution, gives
+\[
+\ell^4_{tX}=30\,\tloadunit,\qquad
+\ell^3_{tY}=70\,\aloadunit.
+\]
+\assump{(vi)}{The final water flow remains 10 ML/day.}
+The reported outlet quality values are
+\[
+\begin{aligned}
+C_X^{\mathrm{out}}&=30/10=3\,\turbunit,\\
+C_Y^{\mathrm{out}}&=70/10=7\,\alkunit.
+\end{aligned}
+\]
+Equation~(22) is satisfied:
+\[
+0(10)\le30\le3(10),\qquad
+0(10)\le70\le7(10).
+\]
+
+\subsection*{Complete physical trace}
+\begin{center}
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Physical point}&
+\shortstack{\(V\)\\ML/day}&
+\shortstack{\(L_X\)\\NTU\(\cdot\)ML/day}&
+\shortstack{\(C_X\)\\NTU}&
+\shortstack{\(L_Y\)\\kg\(_{\mathrm{eq}}\)/day}&
+\shortstack{\(C_Y\)\\mg/L\\as CaCO\(_3\)}\\
+\midrule
+Source / plant inlet &10&88&8.8&90&9\\
+After \(R_1\)&10&66&6.6&72&7.2\\
+After \(R_2\)&10&33&3.3&72&7.2\\
+After \(R_3\) / outlet&10&30&3&70&7\\
+\bottomrule
+\end{tabular}
+\end{center}
+The \(L_X,L_Y\) columns are reporting labels for physical-point
+loads. They are obtained from the parameter-specific
+\(\ell^j_{tp}\) states, not additional decision variables.
+The overall proxy and equivalent-capacity balances are
+\[
+X:\ 88=22+33+3+30,\qquad
+Y:\ 90=18+2+70.
+\]
+The first equality is in NTU\(\cdot\)ML/day; the second is in
+kg\(_{\mathrm{eq}}\)/day.
+
+\subsection*{Final activation and cost checks}
+Substitution into Equation~(15) gives
+\[
+\begin{aligned}
+22&\le30(1),&18&\le28.8(1),\\
+33&\le60(1),\\
+3&\le48(1),&2&\le36(1).
+\end{aligned}
+\]
+\noindent\begin{minipage}{\linewidth}
+The detailed daily removal cost is
+\begin{center}
+\begin{tabularx}{\linewidth}{lYrrr}
+\toprule
+\textbf{Process}&\textbf{Variable cost calculation}&
+\textbf{Variable}&\textbf{Fixed}&\textbf{Total}\\
+\midrule
+\(R_1\)&\(1(22)+1(18)\)&40&30&70\\
+\(R_2\)&\(2(33)\)&66&40&106\\
+\(R_3\)&\(4(3)+4(2)\)&20&50&70\\
+\midrule
+\textbf{Total}&&126&120&\textbf{246}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+All cost columns are \$/day.
+\end{minipage}\par
+
+For comparison, consider the prescribed plan
+\((x_1,x_2,x_3,y_1,y_3)=(18,30,12,10,16)\), with all processes on,
+is feasible but costs
+\[
+120+18+2(30)+4(12)+10+4(16)=320\ \text{\$/day}
+\]
+under these same illustrative costs. The optimal plan saves
+\(320-246=74\) \$/day. These prescribed removal amounts are a comparison
+only and are not imposed on this MILP.
+
+
+
+
+\begin{thebibliography}{3}
+\raggedright
+\bibitem{formulation}
+MILP Stream.
+\emph{Aquablend - MILP Mathematical Formulation}. Available at: \url{https://github.com/Chameleon-company/Aqua-Blend/blob/master/MILP/docs/formulation.pdf}.
+\bibitem{usgs-alkalinity}
+U.S. Geological Survey.
+\emph{Reporting Alkalinity and ANC}.
+\href{https://or.water.usgs.gov/alk/reporting.html}{USGS reporting guidance}.
+\end{thebibliography}
+
+\end{document}
