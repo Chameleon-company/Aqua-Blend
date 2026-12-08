@@ -1,0 +1,64 @@
+{
+  "type": "object",
+  "properties": {
+    "headline": {
+      "type": "string",
+      "description": "One sentence stating the result of the run.",
+      "maxLength": 200
+    },
+    "summary": {
+      "type": "string",
+      "description": "Two to four plain-language sentences for a water operator.",
+      "maxLength": 900
+    },
+    "key_figures": {
+      "type": "array",
+      "description": "Up to six figures copied exactly from the facts.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "value": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 30
+          },
+          "fact_path": {
+            "type": "string",
+            "description": "Where the value is in the facts, e.g. summary.costs.total_cost or sources[source_id=225103].withdrawal_ml_per_day",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "label",
+          "value",
+          "unit",
+          "fact_path"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 6
+    },
+    "caveats": {
+      "type": "array",
+      "description": "Limits the reader should know about, taken from the rules. May be empty.",
+      "items": {
+        "type": "string",
+        "maxLength": 200
+      },
+      "maxItems": 5
+    }
+  },
+  "required": [
+    "headline",
+    "summary",
+    "key_figures",
+    "caveats"
+  ],
+  "additionalProperties": false
+}
