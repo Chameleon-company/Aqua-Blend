@@ -21,6 +21,8 @@
 ## Generated PDF files:
 *.pdf
 !formulation.pdf
+!hand_check_fixed_removal.pdf
+!hand_check_optimised_removal.pdf
 
 ## Bibliography auxiliary files (bibtex/biblatex/biber):
 *.bbl
