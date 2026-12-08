@@ -31,7 +31,7 @@ Daily and irregular stations are never mixed in the same gap check. For irregula
 
 ```
 pip install pandas
-python Data_sci_scripts/task30/task30_report.py --input Final_Data.csv --out Data_sci_scripts/task30/output
+python Data_sci_scripts/task30/task30_report.py --input Final_Data.csv --out Data_sci_scripts/task30
 ```
 
 ## Output
@@ -47,7 +47,7 @@ python Data_sci_scripts/task30/task30_report.py --input Final_Data.csv --out Dat
 
 The script was checked on a synthetic file built to match the Task 27 and Task 29 findings: 32,339 rows, 44 stations with 731 daily rows, Thomson and O'Shannassy reservoirs, 663 all-zero rows (348 at Lake Lookout @ Bael Bael, 315 at Avoca River @ Quambatook) and one lone pH 0 at Thomson. The report reproduced those counts. Removed rows, a duplicate and an unparseable timestamp were also detected correctly.
 
-It was then run on a CSV export of the real `Final_Data` table (9 December 2026). The results in `output/` match the Task 27 and Task 29 figures: 32,339 rows, 0 missing dates, 663 all-zero rows (348 at Lake Lookout, 315 at Avoca), 111 turbidity values above 500 and 0 duplicates.
+It was then run on a CSV export of the real `Final_Data` table (9 December 2026). The results in this folder match the Task 27 and Task 29 figures: 32,339 rows, 0 missing dates, 663 all-zero rows (348 at Lake Lookout, 315 at Avoca), 111 turbidity values above 500 and 0 duplicates.
 
 ## Limitations
 
