@@ -80,14 +80,17 @@ The report records test outcomes for regression verification.
 
 ### Verified Baseline
 
+- Verification date: 9 December 2026
+- Verified commit: `eec849a`
 - Python: 3.12.6
 - pytest: 9.2.0
-- Passed: 130
-- Expected failures: 1
+- Passed: 159
+- Expected failures: 0
 - Unexpected failures: 0
 
-The existing expected failure relates to numerical solver
-tolerances for high-pH values. Test counts may change as
+The MILP regression test suite was successfully verified
+after merging the latest changes from `master`, including
+PR #66. All 159 tests passed. Test counts may change as
 the project develops.
 
 ## Contributing
