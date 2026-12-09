@@ -1,7 +1,5 @@
-# Runtime dependencies for the ETL tasks and notebook.
-# Pin versions after checking compatibility with the Airflow 3.3.1 image.
-apache-airflow-providers-papermill
-pandas
-python-dotenv
-requests
-supabase
+# Airflow provider and ETL cleaning/notebook dependencies; Supabase upsert deferred.
+apache-airflow-providers-papermill==3.13.2
+pandas==3.0.5
+python-dotenv==1.2.2
+requests==2.34.2
