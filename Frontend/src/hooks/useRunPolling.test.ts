@@ -274,11 +274,10 @@ describe("useRunPolling (Task 59: run status tracking)", () => {
     expect(mockedGetRunAggregate.mock.calls.length).toBe(callsAtUnmount);
   });
 
-  // KNOWN ISSUE (see Task 59 findings): useRunPolling uses setInterval, so a
-  // slow request can still be in flight when the next poll fires. These tests
-  // describe the intended behaviour and are marked `it.fails` until the hook
-  // is changed to chained setTimeout, as hooks/useRunAggregate.ts already does.
-  // Once fixed, remove `.fails` and they should pass.
+  // Regression tests for the two Task 59 polling bugs: overlapping requests,
+  // and a slow, older response overwriting a terminal status. useRunPolling
+  // now schedules the next poll with chained setTimeout (as
+  // hooks/useRunAggregate.ts does), so these must keep passing.
   it("does not start a new request while the previous one is still in flight", async () => {
     let resolveFirst: ((value: RunAggregateDto) => void) | undefined;
     mockedGetRunAggregate.mockReturnValueOnce(
