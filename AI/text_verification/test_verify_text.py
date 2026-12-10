@@ -70,7 +70,16 @@ def test_valid_report(output, scenario, report):
     assert verify_report(report, output, scenario)['valid']
 
 
-@pytest.mark.parametrize('field,text', [('summary','Total cost is 534,000 cost units.'),('headline','Treatment cost is 533,000 cost units.'),('caveats','There are nine sources.'),('summary','Total cost is 533,000 USD.')])
+@pytest.mark.parametrize('field,text', [
+    ('summary', 'Total cost is 534,000 cost units.'),
+    ('headline', 'Treatment cost is 533,000 cost units.'),
+    ('caveats', 'There are nine sources.'),
+    ('summary', 'Total cost is 533,000 USD.'),
+    ('headline', 'Millions of litres were delivered.'),
+    ('summary', 'Savings reached hundreds of thousands of dollars.'),
+    ('headline', 'Every source was used at full capacity.'),
+    ('summary', 'All demand was fully met.'),
+])
 def test_bad_narrative(output, scenario, report, field, text):
     report[field] = [text] if field == 'caveats' else text
     assert not verify_report(report, output, scenario)['valid']

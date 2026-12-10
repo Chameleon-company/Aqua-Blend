@@ -341,9 +341,15 @@ def add_scenario_facts(facts: dict, scenario: dict) -> dict:
 NUMBER_WORDS = re.compile(
     r'\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|'
     r'twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|'
-    r'twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|'
-    r'thousand|million|billion|trillion|half|quarter|double|twice|'
-    r'first|second|third|single|dozen|both)\b', re.IGNORECASE
+    r'twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|'
+    r'thousands?|millions?|billions?|trillions?|half|halves|quarters?|'
+    r'double|twice|first|second|third|single|dozens?|both)\b', re.IGNORECASE
+)
+
+# Quantity claims made without a number also require verification.
+QUANTIFIER_WORDS = re.compile(
+    r'\b(?:all|every|none|fully|entire|entirely|completely|'
+    r'full capacity|at capacity|maximum|minimum)\b', re.IGNORECASE
 )
 
 
@@ -375,7 +381,9 @@ def verify_narrative(text: str, figures: list, facts: dict) -> dict:
         sentence = ' '.join(sentence.split())
         if not sentence:
             continue
-        if any(c.isnumeric() for c in sentence) or NUMBER_WORDS.search(sentence):
+        if (any(c.isnumeric() for c in sentence)
+                or NUMBER_WORDS.search(sentence)
+                or QUANTIFIER_WORDS.search(sentence)):
             if sentence not in allowed:
                 issues.append(f'UNVERIFIED_NUMERIC_TEXT: {sentence}')
     return {"valid": not issues, "issues": issues}
