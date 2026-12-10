@@ -74,11 +74,12 @@ Every value in the current table is already numeric, so this does not apply yet.
 
 ## 4. Duplicates
 
-**Current:** `Final_Data` has a unique constraint on (`source_id`, `measurement_datetime`), and the table has 0 duplicates under this rule.
+**Current:** `Final_Data` has a unique constraint on (`source_id`, `measurement_datetime`), and the table has 0 duplicates under this rule. Because `measurement_datetime` is stored as text, this constraint compares the text exactly: the same moment written in two formats (for example `2024-01-01 00:00:00` and `2024-01-01T00:00:00Z`) would not be caught. All current values use the same format and carry no timezone, so this has not happened yet.
 
 **Proposed** (to be agreed with the ETL owner and implemented in a follow-up PR; the current ETL does not write to `duplicate_readings`):
 
 - A reading is uniquely identified by `source_id` + `measurement_datetime`.
+- **Timestamps are normalised before they are compared.** The ETL converts every `measurement_datetime` to one standard form first: ISO 8601 text with or without a timezone is accepted, values with a timezone are converted to UTC, and values without one are treated as UTC until the source timezone is confirmed (section 8, question 4). So `2024-01-01 00:00:00`, `2024-01-01T00:00:00Z` and `2024-01-01T11:00:00+11:00` count as the same moment.
 - If the ETL meets a second row with the same key, it does not insert it into `Final_Data`. The first row loaded stays in `Final_Data`.
 - If the second row's values are identical, the ETL only logs the duplicate.
 - If the values differ (a **conflicting duplicate**), the ETL writes the complete second row to a separate review table, `duplicate_readings`, and flags the row kept in `Final_Data` as `conflicting_duplicate`. Each `duplicate_readings` row holds:
@@ -163,6 +164,7 @@ The plausible ranges are **data-validation bounds** to catch impossible or suspe
 | `low_coverage` | station missing more than the agreed share of readings |
 | `data_ended` | station's real data stops before the dataset ends |
 | `below_detection_limit` | value reported below the detection limit (future sources) |
+| `duplicate_timestamp` | another row has the same `source_id` and the same moment after timestamps are normalised |
 | `conflicting_duplicate` | another row with the same `source_id` and `measurement_datetime` had different values; that row is in `duplicate_readings` |
 
 ---
@@ -186,6 +188,7 @@ The plausible ranges are **data-validation bounds** to catch impossible or suspe
 - v0.2 (PR #67 review): units confirmed and written in past tense, zero/NULL and alkalinity notes added, ranges now show references, file to move to `documentation/`.
 - v0.3 (PR #67, Jahan's Task 27 review): all-zero rows keep their raw values and are flagged `all_zero_reading` until the cause is confirmed; Task 30 gap report counts missing dates and suspect dates separately; wording changed to "46 monitoring locations" and "44 stations with daily records"; conflicting duplicates go to a `duplicate_readings` review table.
 - v0.4 (PR #67 review): rules marked Current or Proposed; `measurement_datetime` wording corrected (stored as text today, ETL to convert); quality-flag storage specified as a proposed `data_quality_flags` table; `duplicate_readings` kept as a proposed design for a follow-up PR; schema documentation links from PR #62 kept.
+- v0.4 update (Deepthi's review): duplicate detection compares normalised timestamps, so the same moment written in different formats (for example with and without `Z`) is caught; new flag `duplicate_timestamp`.
 
 ---
 
