@@ -1,0 +1,1362 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{ltablex}
+\keepXColumns
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{parskip}
+\usepackage{tikz}
+\usetikzlibrary{positioning}
+\usepackage{graphicx}
+\usetikzlibrary{arrows.meta,fit,backgrounds,calc}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue, urlcolor=blue]{hyperref}
+\usepackage{xurl}
+
+\renewcommand{\arraystretch}{1.2}
+\captionsetup{hypcap=false}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\hypersetup{
+pdfauthor={Ha Nguyen}}
+
+\title{\textbf{AquaBlend - Mathematical Formulation for Water Demand Forecasting}}
+\author{Ha Nguyen}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\section{Overview}\label{sec:purpose}
+
+Water demand represents the volume of water required within a defined geographical area over a specified period.
+It can be considered at different spatial levels, ranging from an entire water supply system to individual demand zones.
+
+Water demand forecasting aims to estimate future water requirements using historical observations and other relevant information available at the forecast origin.
+Understanding temporal variations in water demand supports effective water resource planning, treatment operations and distribution management \cite{ghalehkhondabi2017}.
+
+Water demand forecasting has been studied using statistical, machine learning and hybrid modelling approaches.
+Ghalehkhondabi et al.~\cite{ghalehkhondabi2017} reviewed soft computing methods for water demand forecasting and noted that identifying a single best method remains difficult.
+Adamowski et al.~\cite{adamowski2012} compared regression, ARIMA and neural network models for one-day-ahead urban water demand forecasting in Montreal, Canada, with a wavelet-based neural network achieving the highest accuracy among the tested models.
+Odan and Reis~\cite{odan2012} combined Fourier series with artificial neural networks for short-term water demand forecasting in Brazil.
+These studies motivate the use of historical and seasonal features and the evaluation of alternative forecasting models.
+
+In the context of AquaBlend, water demand forecasting can complement the existing mathematical optimisation framework by providing estimates of future demand.
+While the forecasting component estimates future water requirements, the optimisation component determines how these requirements can be satisfied at minimum cost, subject to network, capacity and water-quality constraints.
+
+We develop a reusable mathematical framework for water demand forecasting, covering feature construction, forecasting models, parameter estimation and chronological evaluation.
+The framework provides a foundation for subsequent implementation and integration with the AquaBlend MILP optimisation model.
+
+Melbourne Water's historical daily bulk water supply data are selected as an initial case study, with supplied water volume used as a proxy for aggregate water demand.
+The proposed framework can be adapted to other water supply systems and individual demand zones.
+
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth]{figures/forecasting_framework.png}
+    \caption{Overview of the water demand forecasting framework and its proposed integration with the AquaBlend MILP optimisation model.}
+    \label{fig:forecasting_framework}
+\end{figure}
+Figure~\ref{fig:forecasting_framework} illustrates the overall structure of the proposed forecasting framework.
+
+\section{Data and Modelling Assumptions}\label{sec:data}
+
+\subsection{Data Description}
+
+The dataset used in the Melbourne Water application is the daily water supply dataset published by Melbourne Water Corporation and available through DataVic \cite{datavic}.
+
+It contains the daily volume of water supplied from ten storage dams operated by Melbourne Water, measured in megalitres (ML) over an 8 am-8 am reporting period.
+
+The two variables used in this application are the reporting date (\texttt{recorddate}) and the supplied water volume (\texttt{supplied\_ML}).
+
+The dataset is intended to support both short-term and long-term water demand analysis \cite{datavic}.
+
+In the Melbourne Water application, daily bulk supplied water volume is selected as the forecasting target and considered as a proxy for aggregate water demand.
+
+\subsection{Supply-Based Demand Proxy}
+
+In the absence of directly measured water demand, bulk supplied water volume may serve as a proxy for aggregate demand.
+
+However, the relationship between supplied volume and actual end-user consumption depends on the characteristics and operation of the water supply system.
+
+To illustrate this relationship, consider a water balance within a specified downstream system boundary over reporting interval $d$.
+
+Let $Y_d$ denote the bulk supplied water volume entering the system during reporting interval $d$.
+The corresponding volume balance is given by
+
+\begin{equation}\label{eq:balance}
+    Y_d + I_d = U_d + W_d + E_d + \Delta B_d,
+\end{equation}
+
+where
+
+\begin{description}[leftmargin=15mm]
+
+    \item[$I_d$] Water inflows from other sources;
+
+    \item[$U_d$] Actual end-user water consumption;
+
+    \item[$W_d$] Water losses within the system;
+
+    \item[$E_d$] Other water outflows;
+
+    \item[$\Delta B_d$] Change in stored water volume.
+
+\end{description}
+
+All components are defined with respect to the same system boundary and reporting interval, without double counting.
+
+The change in stored water volume is defined as
+
+\begin{equation*}
+    \Delta B_d = B_d - B_{d - 1},
+\end{equation*}
+
+where $B_d$ denotes the stored water volume at the end of reporting interval $d$.
+
+All terms in Equation~\eqref{eq:balance} are measured in megalitres (ML).
+
+Rearranging Equation~\eqref{eq:balance}, we have:
+
+\begin{equation}\label{eq:consumption}
+    U_d = Y_d + I_d - W_d - E_d - \Delta B_d.
+\end{equation}
+
+Equation~\eqref{eq:consumption} illustrates that bulk supplied water volume reflects not only end-user consumption but also water losses, storage changes and other water transfers.
+
+Furthermore, actual water consumption may differ from water demand when supply restrictions or capacity constraints prevent demand from being fully satisfied.
+
+Since the additional water balance components are not available in the selected dataset, end-user consumption cannot be determined from bulk supplied water volume alone.
+
+Therefore, the Melbourne Water application forecasts the observed supplied water volume as a proxy for aggregate water demand.
+The volume balance provides a conceptual interpretation of this proxy rather than a calibrated relationship between supply and demand.
+
+\subsection{Modelling Assumptions}
+
+The forecasting framework is developed under the following assumptions.
+
+\noindent\textbf{Assumption 1. (Consistent target definition).}
+\textit{The forecasting target is consistently defined over time within a specified geographical boundary and reporting interval.}
+
+\noindent\textbf{Assumption 2. (Demand representation).}
+\textit{Depending on the available historical data, the forecasting target represents either measured water demand or a suitable demand proxy.}
+
+\noindent\textbf{Assumption 3. (Temporal structure).}
+\textit{The forecasting target is represented as a discrete time series with regularly spaced reporting intervals.}
+
+\noindent\textbf{Assumption 4. (Information availability).}
+\textit{Forecasts are generated using predictors available at the forecast origin and model parameters estimated using information available by that origin.
+For one-day-ahead forecasting, the observation from the preceding reporting interval is assumed to be available when the forecast is issued.}
+
+\noindent\textbf{Assumption 5. (Temporal dependence and seasonality).}
+\textit{Historical observations and recurring seasonal patterns may contain predictive information about future values of the forecasting target.
+Their predictive contribution is assessed through chronological model evaluation.}
+
+\noindent\textbf{Assumption 6. (Non-negativity).}
+\textit{Water demand and supplied water volumes are non-negative.
+Accordingly, a non-negative output transformation is applied to the forecasting models.}
+
+\section{Notation and Mathematical Formulation}\label{sec:notation}
+
+\subsection{Mathematical Notation}
+
+The notation used in the forecasting framework is summarised below.
+Where applicable, notation is consistent with the AquaBlend MILP mathematical formulation \cite{milp}.
+
+\begin{tabularx}{\textwidth}{@{}p{42mm}Y@{}}
+    \toprule
+    Notation                                                                                  & Description \\
+    \midrule
+    $\mathcal{E}$                                                                             & Set of forecasting entities. \\
+    $i \in \mathcal{E}$                                                                       & Index of a forecasting entity, such as a water supply system or demand zone. \\
+    $d$                                                                                       & Target reporting interval. \\
+    $o$                                                                                       & Forecast origin. \\
+    $h \in \mathcal{H}$                                                                       & Forecast horizon, measured in reporting intervals, where $\mathcal{H} \subseteq \mathbb{N}_{> 0}$. \\
+    $\tau$                                                                                    & Model fitting cutoff. \\
+    $q$                                                                                       & Historical forecast origin used to construct training observations. \\
+    $Y_{i,d}$                                                                                 & Observed target volume for entity $i$ during reporting interval $d$, measured in ML. \\
+    $\widehat{Y}_{i,o + h\mid o}$                                                             & Forecast of $Y_{i,o + h}$ issued at origin $o$. \\
+    $\bm{x}_{i,o,h}$                                                                          & Predictor vector for entity $i$, forecast origin $o$ and horizon $h$. \\
+    $n_x$                                                                                     & Number of predictors. \\
+    $\bm{\theta}$                                                                             & Model parameter vector. \\
+    $\widehat{\bm{\theta}}^{(\tau)}_{i,h}$                                                    & Estimated model parameters for entity $i$ and horizon $h$, obtained at fitting cutoff $\tau$. \\
+    $\Theta$                                                                                  & Model parameter space. \\
+    $f_{\bm{\theta}}$                                                                         & Forecasting function parameterised by $\bm{\theta}$. \\
+    $g$                                                                                       & Transformation ensuring non-negative forecasts. \\
+    $\ell$                                                                                    & Loss function used in parameter estimation. \\
+    $\Omega(\bm{\theta})$                                                                     & Regularisation penalty function. \\
+    $\lambda$                                                                                 & Non-negative regularisation parameter. \\
+    $\mathcal{L},\;\mathcal{W}$                                                               & Sets of historical lag positions and rolling-window lengths, respectively. \\
+    $\mathcal{O}^{(\tau)}_{i,h}$                                                              & Set of historical forecast origins included in model training at cutoff $\tau$. \\
+    $\mathcal{I}_{\mathrm{train}},\;\mathcal{I}_{\mathrm{val}},\;\mathcal{I}_{\mathrm{test}}$ & Sets of training, validation and test target reporting intervals, respectively. \\
+    \bottomrule
+\end{tabularx}
+
+\subsection{Forecasting Formulation}
+
+Let $Y_{i,d}$ denote the observed water demand, or a suitable demand proxy, for forecasting entity $i \in \mathcal{E}$ during reporting interval $d$.
+
+At forecast origin $o$, the objective is to predict the target value at a future reporting interval
+
+\begin{equation*}
+    d = o + h, \qquad h \in \mathcal{H}.
+\end{equation*}
+
+The general forecasting model is formulated as
+
+\begin{equation}\label{eq:general}
+    \widehat{Y}_{i,o + h\mid o} = g\left(f_{\widehat{\bm{\theta}}^{(\tau)}_{i,h}} (\bm{x}_{i,o,h})\right), \qquad \tau \leq o.
+\end{equation}
+
+Here, $\bm{x}_{i,o,h}$ contains predictors available at forecast origin $o$, while $\widehat{\bm{\theta}}^{(\tau)}_{i,h}$ contains the model parameters estimated using historical data available by fitting cutoff $\tau$.
+
+The forecasting function $f$ represents the selected prediction model.
+The transformation $g$ ensures that the resulting forecast is non-negative, as defined in Equation~\eqref{eq:output}.
+
+This formulation supports forecasting across different entities and forecast horizons.
+Model parameters are estimated separately for each entity and horizon in the proposed direct forecasting framework.
+
+For the Melbourne Water application, a single aggregate series is considered with a one-day-ahead forecast horizon.
+Therefore,
+
+\[
+    |\mathcal{E}| = 1, \qquad \mathcal{H} = \{1\}, \qquad d = o + 1.
+\]
+
+After omitting the entity and horizon indices in Equation~\eqref{eq:general}, we obtain
+
+\begin{equation}\label{eq:oneday}
+    \widehat{Y}_{d\mid d - 1} = g\left(f_{\widehat{\bm{\theta}}^{(\tau)}} (\bm{x}_d)\right), \qquad \tau \leq d - 1,
+\end{equation}
+
+where $\bm{x}_d$ denotes the predictor vector constructed at forecast origin $d - 1$ for target interval $d$.
+
+All predictors must be available when the forecast is issued.
+For a fixed fitted model, the cutoff superscript $(\tau)$ may be omitted for simplicity.
+
+\subsection{Model Training}
+
+For a given forecasting entity $i$ and horizon $h$, the training dataset consists of historical predictor-target pairs of the form
+
+\begin{equation*}
+    \mathcal{D}^{(\tau)}_{i,h} = \left\{\left(\bm{x}_{i,q,h}, Y_{i,q + h}\right) : q \in \mathcal{O}^{(\tau)}_{i,h}\right\}.
+\end{equation*}
+
+Each predictor vector $\bm{x}_{i,q,h}$ is constructed using information available at historical forecast origin $q$.
+
+The set $\mathcal{O}^{(\tau)}_{i,h}$ contains only origins whose corresponding target observations are available by fitting cutoff $\tau$ and belong to the designated fitting period.
+
+For a parameterised model, the general regularised estimation problem is formulated as
+
+\begin{equation}\label{eq:generalfit}
+    \widehat{\bm{\theta}}^{(\tau)}_{i,h} \in \underset{\bm{\theta} \in \Theta}
+    {\operatorname{argmin}}
+    \left\{
+        \sum_{q \in \mathcal{O}^{(\tau)}_{i,h}}
+        \ell\left(
+            Y_{i,q + h},
+            f_{\bm{\theta}}(\bm{x}_{i,q,h})
+\right)
+        + \lambda\Omega(\bm{\theta})
+\right\}.
+\end{equation}
+
+The loss function measures the discrepancy between observed and predicted target values, while the regularisation term controls model complexity.
+
+For the regression model considered in this study, the squared-error loss is defined as
+
+\begin{equation*}
+    \ell(y,\widehat{y}) = (y - \widehat{y})^2.
+\end{equation*}
+
+Substituting the squared-error loss into Equation~\eqref{eq:generalfit}, we have
+
+\begin{equation*}
+    \widehat{\bm{\theta}}^{(\tau)}_{i,h} \in \underset{\bm{\theta} \in \Theta}
+    {\operatorname{argmin}}
+    \left\{
+        \sum_{q \in \mathcal{O}^{(\tau)}_{i,h}}
+        \left[
+            Y_{i,q + h} - f_{\bm{\theta}}(\bm{x}_{i,q,h})
+\right]^2
+        + \lambda\Omega(\bm{\theta})
+\right\}.
+\end{equation*}
+
+The specific forecasting models, feature standardisation and parameter estimation procedures will be presented in Section~\ref{sec:models}.
+
+Any data-dependent preprocessing parameters must be estimated using the same designated fitting data.
+Baseline forecasting methods that do not require parameter estimation are considered separately.
+
+\section{Feature Construction}\label{sec:features}
+We construct the predictor vector from historical observations and calendar information.
+Note that all predictors must be available at the forecast origin to prevent the use of future information during forecasting.
+
+\subsection{Historical Features}
+
+Historical features are used to represent temporal dependence, recent demand levels and variability in the observed time series \cite{ghalehkhondabi2017,odan2012}.
+
+Let $\mathcal{L}$ denote the set of lag positions and $\mathcal{W}$ denote the set of rolling-window lengths, where
+
+\[
+    \mathcal{L} \subseteq \mathbb{N}_{> 0}, \qquad \mathcal{W} \subseteq \{2,3,\ldots\}.
+\]
+
+For forecasting entity $i$ and forecast origin $o$, the historical features are defined as follows.
+
+\paragraph{Lag features.}
+
+\begin{equation}\label{eq:lags}
+    L_{i,o,k} = Y_{i,o + 1 - k}, \qquad k \in \mathcal{L}.
+\end{equation}
+
+Lag features capture the influence of previous observations on future values of the forecasting target.
+Under the assumed observation-availability rule, $k = 1$ corresponds to the most recent observation, $Y_{i,o}$.
+
+\paragraph{Rolling mean.}
+
+\begin{equation}\label{eq:mean}
+    \mu_{i,o,w} = \frac{1}{w} \sum_{j = 0}^{w - 1}Y_{i,o - j}, \qquad w \in \mathcal{W}.
+\end{equation}
+
+The rolling mean represents the average observed volume over the most recent $w$ reporting intervals.
+
+\paragraph{Rolling standard deviation.}
+
+\begin{equation}\label{eq:std}
+    s_{i,o,w} = \sqrt{ \frac{1}{w - 1} \sum_{j = 0}^{w - 1} \left(Y_{i,o - j} - \mu_{i,o,w}\right)^2 }, \qquad w \in \mathcal{W}.
+\end{equation}
+
+The rolling standard deviation measures the variability of historical observations within the corresponding window.
+
+All historical features are constructed using observations available at forecast origin $o$, independently of the forecast horizon $h$.
+It follows that increasing the forecast horizon does not introduce future observations into the predictor vector.
+
+For one-day-ahead forecasting, where $d = o + 1$, the historical features in Equations~\eqref{eq:lags}, \eqref{eq:mean} and \eqref{eq:std} can be expressed using the target-date notation.
+After omitting the entity index, we obtain
+
+\begin{align*}
+    L_{d,k} &:= L_{i,d - 1,k}
+    = Y_{d - k},
+    \\
+    \mu_{d,w} &:= \mu_{i,d - 1,w}
+    = \frac{1}{w}\sum_{j = 1}^{w}Y_{d - j},
+    \\
+    s_{d,w} &:= s_{i,d - 1,w}
+    = \sqrt{
+        \frac{1}{w - 1}
+        \sum_{j = 1}^{w}
+        (Y_{d - j} - \mu_{d,w})^2
+    }.
+\end{align*}
+
+These expressions ensure that the observed target $Y_d$ is excluded from its own predictor vector.
+
+In implementation, lag and rolling features are constructed on a regular reporting calendar.
+Missing observations must not cause earlier records to be incorrectly interpreted as consecutive days.
+The construction of lagged predictors and their chronological evaluation follows the principles illustrated in \cite{lagged}.
+
+\subsection{Calendar and Seasonal Features}
+
+Calendar features are introduced to represent recurring weekly and annual patterns in the forecasting target.
+
+Unlike historical observations, calendar information for future reporting dates is known in advance. Therefore, for a forecast issued at origin $o$ with horizon $h$, calendar features are constructed for the target date $d = o + h$.
+
+\paragraph{Weekly seasonality.}
+
+Let $\nu_d \in \{0,1,\ldots,6\}$ denote the day of the week corresponding to target date $d$, where Monday is represented by zero.
+
+We define the weekday indicator variables as
+
+\begin{equation}\label{eq:weekday}
+    B_{d,j} =
+    \begin{cases}
+        1, & \nu_d = j,\\
+        0, & \nu_d \neq j,
+    \end{cases}
+    \qquad j = 0,1,\ldots,6.
+\end{equation}
+
+These variables allow the forecasting model to represent systematic differences between days of the week.
+
+\paragraph{Annual seasonality.}
+
+Annual seasonal patterns are represented using Fourier features \cite{fpp}.
+Fourier series have also been applied to the representation of periodic water demand patterns in short-term forecasting \cite{odan2012}.
+
+Let $a_d$ denote the day of the year corresponding to target date $d$.
+Define the annual phase as
+
+\begin{equation*}
+    \phi_d = \frac{2\pi(a_d - 1)}{P}, \qquad P = 365.2425,
+\end{equation*}
+
+where $P$ is the average length of a Gregorian calendar year, measured in days.
+
+The sine and cosine features are defined as
+
+\begin{align*}
+    A^{(s)}_{d,j} &= \sin(j\phi_d),
+    \\
+    A^{(c)}_{d,j} &= \cos(j\phi_d),
+    \\
+    &\hspace{10mm} j = 1,2. 
+\end{align*}
+
+The first harmonic represents the primary annual seasonal cycle, while the second harmonic provides additional flexibility in representing seasonal variations within the year.
+
+We use $P = 365.2425$ days to approximate the annual seasonal
+cycle, accounting for leap years on average.
+
+\subsection{Feature Vector}
+
+Combining historical and calendar features, including the weekday indicators in Equation~\eqref{eq:weekday}, we obtain the predictor vector for entity $i$, forecast origin $o$ and horizon $h$ as follows:
+
+\begin{equation}\label{eq:general_vector}
+    \bm{x}_{i,o,h} =
+    \begin{bmatrix}
+        (L_{i,o,k})_{k \in \mathcal{L}}\\
+        (\mu_{i,o,w},s_{i,o,w})_{w \in \mathcal{W}}\\
+        (B_{o + h,j})_{j = 0}^{6}\\
+        (A^{(s)}_{o + h,j},A^{(c)}_{o + h,j})_{j = 1}^{2}
+    \end{bmatrix}.
+\end{equation}
+
+Each block represents an ordered collection of predictors.
+Hence, the total number of predictors is
+
+\begin{equation*}
+    n_x = |\mathcal{L}| + 2|\mathcal{W}| + 7 + 4.
+\end{equation*}
+
+For the Melbourne Water application, the following lag positions and rolling-window lengths are selected:
+
+\[
+    \mathcal{L} = \{1,2,3,7,14,28\}, \qquad \mathcal{W} = \{7,14,28\}.
+\]
+
+For the one-day-ahead forecasting model in Equation~\eqref{eq:oneday}, after omitting the entity and horizon indices in Equation~\eqref{eq:general_vector}, we have:
+
+\begin{equation}\label{eq:vector}
+    \bm{x}_d =
+    \begin{bmatrix}
+        (L_{d,k})_{k \in \mathcal{L}}\\
+        (\mu_{d,w},s_{d,w})_{w \in \mathcal{W}}\\
+        (B_{d,j})_{j = 0}^{6}\\
+        (A^{(s)}_{d,j},A^{(c)}_{d,j})_{j = 1}^{2}
+    \end{bmatrix}.
+\end{equation}
+
+The resulting feature vector contains
+
+\[
+    n_x = 6 + 6 + 7 + 4 = 23
+\]
+
+predictors.
+
+Since the maximum historical lag and rolling-window length are both 28 days, the first 28 observations provide the initial historical information required for feature construction.
+With complete daily data, the first supervised forecasting observation corresponds to day 29.
+
+Additional predictors, such as weather conditions, public holidays and special events, can be incorporated when suitable data are available at the forecast origin.
+Future weather observations must not be used unless they are replaced by information genuinely available at the time of forecasting.
+
+The predictive contribution of the selected features is assessed through the chronological training and evaluation procedure described in Section~\ref{sec:evaluation}.
+
+\section{Forecasting Models and Parameter Estimation}\label{sec:models}
+
+\subsection{Baseline Forecasting Models}
+
+Baseline models provide reference forecasts against which the performance of more advanced forecasting models can be evaluated.
+
+For one-day-ahead forecasting, two standard baseline methods are considered \cite{fpp}.
+
+\paragraph{Persistence model.}
+
+The persistence model assumes that the next observation is equal to the most recent available observation:
+
+\begin{equation*}
+    \widehat{Y}^{P}_{d\mid d - 1} = Y_{d - 1}.
+\end{equation*}
+
+\paragraph{Weekly seasonal naive model.}
+
+The weekly seasonal naive model uses the observation from the corresponding day of the previous week:
+
+\begin{equation*}
+    \widehat{Y}^{S}_{d\mid d - 1} = Y_{d - 7}.
+\end{equation*}
+
+We can summarise these models as
+
+\begin{equation}\label{eq:baselines}
+    \widehat{Y}^{P}_{d\mid d - 1} = Y_{d - 1}, \qquad \widehat{Y}^{S}_{d\mid d - 1} = Y_{d - 7}.
+\end{equation}
+
+Both baseline models require no parameter estimation.
+Their forecasting performance is evaluated over the same target dates as the learning-based models.
+
+A baseline model may also be selected as the final forecasting model if it achieves the best validation performance under the model selection criterion.
+
+\subsection{Feature Standardisation.}
+
+The predictor vector in Equation~\eqref{eq:vector}, constructed in Section~\ref{sec:features}, contains variables with different scales and units.
+
+Feature standardisation is applied before fitting Ridge Regression so that the regularisation penalty is not disproportionately influenced by differences in predictor scales.
+
+Let $\mathcal{I}_{\mathrm{fit}}$ denote the set of target reporting intervals used for model fitting, with
+
+\[
+    n = |\mathcal{I}_{\mathrm{fit}}|, \qquad n \geq 1.
+\]
+
+During initial model training, $\mathcal{I}_{\mathrm{fit}} = \mathcal{I}_{\mathrm{train}}$.
+After model selection, the fitting set may be expanded to include the validation period, subject to the information-availability requirements.
+
+For predictor $j$, the mean and standard deviation are calculated as
+
+\begin{align*}
+    m_j &= \frac{1}{n}
+    \sum_{d \in \mathcal{I}_{\mathrm{fit}}}x_{d,j},
+    \\
+    v_j &= \sqrt{
+        \frac{1}{n}
+        \sum_{d \in \mathcal{I}_{\mathrm{fit}}}
+        (x_{d,j} - m_j)^2
+    },
+\end{align*}
+
+where $j = 1,\ldots,n_x$.
+
+To accommodate predictors with zero variance, we define
+
+\[
+    \widetilde{v}_j =
+    \begin{cases}
+        v_j, & v_j > 0,\\
+        1,   & v_j = 0.
+    \end{cases}
+\]
+
+The standardised predictor is then given by
+
+\begin{equation}\label{eq:scaler}
+    u_{d,j} = \frac{x_{d,j} - m_j}{\widetilde{v}_j}.
+\end{equation}
+
+The resulting standardised predictor vector is
+
+\begin{equation*}
+    \bm{u}_d = (u_{d,1},u_{d,2},\ldots,u_{d,n_x})^\top.
+\end{equation*}
+
+The standardisation parameters are estimated using the fitting dataset and subsequently applied to validation and evaluation observations without modification.
+They are re-estimated whenever the model is refitted using a new fitting dataset.
+
+\subsection{Ridge Regression}
+
+Ridge Regression is a regularised linear regression method that minimises the squared prediction error while penalising the magnitude of the regression coefficients \cite{ridge}.
+
+It is reasonable candidate for the proposed feature configuration because historical lag features and rolling statistics may be strongly correlated.
+
+Let
+
+\[
+    \bm{\theta} = (\theta_0,\theta_1,\ldots,\theta_{n_x})^\top
+\]
+
+denote the model parameter vector, where $\theta_0$ is the intercept and
+
+\[
+    \bm{\theta}_{1:n_x} = (\theta_1,\ldots,\theta_{n_x})^\top
+\]
+
+contains the slope coefficients associated with the standardised predictors.
+
+\paragraph{Parameter estimation.}
+
+The Ridge Regression parameters are estimated by solving the regularised least-squares problem
+
+\begin{equation}\label{eq:ridge}
+    \widehat{\bm{\theta}} = \underset{\bm{\theta} \in \mathbb{R}^{n_x + 1}}
+    {\operatorname{argmin}}
+    \left\{
+        \sum_{d \in \mathcal{I}_{\mathrm{fit}}}
+        \left(
+            Y_d - \theta_0
+            - \bm{u}_d^\top\bm{\theta}_{1:n_x}
+\right)^2 + \lambda
+        \|\bm{\theta}_{1:n_x}\|_2^2
+\right\},
+    \qquad \lambda > 0.
+\end{equation}
+
+The first term measures the discrepancy between the observed target values and fitted predictions.
+The second term is the $L_2$ regularisation penalty,
+
+\[
+    \lambda\|\bm{\theta}_{1:n_x}\|_2^2 = \lambda\sum_{j = 1}^{n_x}\theta_j^2.
+\]
+
+The intercept $\theta_0$ is excluded from the regularisation penalty.
+
+The regularisation parameter $\lambda$ controls the trade-off between fitting the historical observations and limiting the magnitude of the regression coefficients.
+
+A larger value of $\lambda$ produces stronger coefficient shrinkage, while a smaller value allows the model to fit the training observations more closely.
+
+The regularisation parameter is selected using the validation procedure described in Section~\ref{sec:evaluation}.
+
+\paragraph{Forecasting equation.}
+
+Given the estimated model parameters, the unconstrained one-day-ahead forecast is
+
+\begin{equation*}
+    \widehat{Y}^{R,\mathrm{raw}}_{d\mid d - 1} = \widehat{\theta}_0 + \bm{u}_d^\top \widehat{\bm{\theta}}_{1:n_x}.
+\end{equation*}
+
+Equivalently,
+
+\[
+    \widehat{Y}^{R,\mathrm{raw}}_{d\mid d - 1} = \widehat{\theta}_0 + \sum_{j = 1}^{n_x} \widehat{\theta}_j u_{d,j}.
+\]
+
+All components of $\bm{u}_d$ are constructed using information available at forecast origin $d - 1$.
+
+The standardisation parameters and regression coefficients are obtained from the corresponding fitting dataset.
+
+\paragraph{Non-negative forecasts.}
+
+Since water demand and supplied water volumes are non-negative, the output transformation introduced in Section~\ref{sec:notation} is defined as
+
+\begin{equation}\label{eq:output}
+    \widehat{Y}_{d\mid d - 1} = g\left(\widehat{Y}^{\mathrm{raw}}_{d\mid d - 1}\right), \qquad g(v) = \max\{0,v\}.
+\end{equation}
+
+For Ridge Regression, this gives
+
+\begin{equation}\label{eq:nonnegative_ridge}
+    \widehat{Y}^{R}_{d\mid d - 1} = \max\left\{0,\, \widehat{\theta}_0 + \bm{u}_d^\top \widehat{\bm{\theta}}_{1:n_x}\right\}.
+\end{equation}
+
+The same output transformation is applied to all candidate models.
+For the baseline models, it does not alter forecasts derived from non-negative historical observations.
+
+Model evaluation is based on the final non-negative forecasts.
+
+\subsection{Analytical Derivation of Ridge Regression}
+
+Let $\bm{U} \in \mathbb{R}^{n \times n_x}$ denote the standardised design matrix and $\bm{y} \in \mathbb{R}^{n}$ the corresponding observed target vector.
+
+For notational simplicity, we define
+
+\[
+    \bm{\beta} = \bm{\theta}_{1:n_x}.
+\]
+
+We can express the objective function in Equation~\eqref{eq:ridge} in matrix form as
+
+\begin{equation}\label{eq:ridge_matrix}
+    J(\theta_0,\bm{\beta}) = \left\| \bm{y} - \theta_0\bm{1} - \bm{U}\bm{\beta} \right\|_2^2 + \lambda\|\bm{\beta}\|_2^2,
+\end{equation}
+
+where $\bm{1} \in \mathbb{R}^{n}$ is a vector of ones.
+
+\paragraph{Elimination of the intercept.}
+
+Differentiating with respect to $\theta_0$, we have
+
+\begin{equation*}
+    \frac{\partial J}{\partial\theta_0} =  - 2\bm{1}^\top \left(\bm{y} - \theta_0\bm{1} - \bm{U}\bm{\beta}\right).
+\end{equation*}
+
+Setting this derivative equal to zero, we obtain
+
+\begin{equation}\label{eq:intercept_expression}
+    \theta_0 = \overline{Y} - \overline{\bm{u}}^\top\bm{\beta},
+\end{equation}
+
+where
+
+\[
+    \overline{Y} = \frac{1}{n}\bm{1}^\top\bm{y}, \qquad \overline{\bm{u}} = \frac{1}{n}\bm{U}^\top\bm{1}.
+\]
+
+Define the centred target vector and design matrix as
+
+\[
+    \bm{y}_c = \bm{y} - \overline{Y}\bm{1},
+\]
+
+and
+
+\[
+    \bm{U}_c = \bm{U} - \bm{1}\overline{\bm{u}}^\top.
+\]
+
+Substituting Equation~\eqref{eq:intercept_expression} into Equation~\eqref{eq:ridge_matrix}, we obtain the reduced objective function
+
+\begin{equation*}
+    J(\bm{\beta}) = \|\bm{y}_c - \bm{U}_c\bm{\beta}\|_2^2 + \lambda\|\bm{\beta}\|_2^2.
+\end{equation*}
+
+\paragraph{Estimation of the slope coefficients.}
+
+Differentiating the reduced objective function with respect to $\bm{\beta}$ gives
+
+\begin{equation*}
+    \nabla_{\bm{\beta}}J = 2(\bm{U}_c^\top\bm{U}_c + \lambda I) \bm{\beta} - 2\bm{U}_c^\top\bm{y}_c,
+\end{equation*}
+
+where $I$ is the identity matrix of dimension $n_x$.
+
+We set the gradient equal to zero. This yields the regularised normal equations
+
+\begin{equation}\label{eq:normaleq}
+    (\bm{U}_c^\top\bm{U}_c + \lambda I) \widehat{\bm{\beta}} = \bm{U}_c^\top\bm{y}_c.
+\end{equation}
+
+Hence, the analytical solution is
+
+\begin{equation}\label{eq:ridge_solution}
+    \widehat{\bm{\beta}} = (\bm{U}_c^\top\bm{U}_c + \lambda I)^{-1} \bm{U}_c^\top\bm{y}_c.
+\end{equation}
+
+The estimated intercept is obtained from
+
+\begin{equation}\label{eq:intercept}
+    \widehat{\theta}_0 = \overline{Y} - \overline{\bm{u}}^\top \widehat{\bm{\beta}},
+\end{equation}
+
+with $\widehat{\bm{\theta}}_{1:n_x} =\widehat{\bm{\beta}}$.
+
+When the predictors are standardised using the same fitting dataset, $\overline{\bm{u}} = \bm{0}$ in exact arithmetic, and hence $\widehat{\theta}_0 = \overline{Y}$.
+
+\paragraph{Existence and uniqueness of the solution.}
+
+The Hessian matrix of the reduced objective function is
+
+\begin{equation*}
+    \nabla_{\bm{\beta}}^2J = 2(\bm{U}_c^\top\bm{U}_c + \lambda I).
+\end{equation*}
+
+For any non-zero vector $\bm{a} \in \mathbb{R}^{n_x}$,
+
+\begin{align*}
+    \bm{a}^\top
+    (\bm{U}_c^\top\bm{U}_c + \lambda I)
+    \bm{a} &= \|\bm{U}_c\bm{a}\|_2^2 + \lambda\|\bm{a}\|_2^2\\
+    & > 0,
+    \qquad \lambda > 0.
+\end{align*}
+
+Therefore, $\bm{U}_c^\top\bm{U}_c + \lambda I$ is positive definite, and the reduced objective function is strictly convex.
+
+Consequently, the estimated slope coefficients constitute the unique global minimiser.
+The intercept is also uniquely determined by Equation~\eqref{eq:intercept}.
+
+This property ensures a unique solution even when the design matrix contains linearly dependent predictors.
+In particular, all seven weekday indicators can be retained in the proposed Ridge Regression model.
+
+In numerical implementation, the regularised normal equations can be solved directly without explicitly calculating the matrix inverse in Equation~\eqref{eq:ridge_solution}.
+
+\section{Model Training and Evaluation}\label{sec:evaluation}
+
+\subsection{Chronological Data Splitting}
+
+To preserve the temporal structure of the time series, the historical data are divided chronologically into training, validation and test datasets.
+
+Let $\mathcal{I}_{\mathrm{train}}$, $\mathcal{I}_{\mathrm{val}}$ and $\mathcal{I}_{\mathrm{test}}$ denote the corresponding non-empty sets of target reporting dates, satisfying
+
+\begin{equation}\label{eq:order}
+    \max\mathcal{I}_{\mathrm{train}} < \min\mathcal{I}_{\mathrm{val}}, \qquad \max\mathcal{I}_{\mathrm{val}} < \min\mathcal{I}_{\mathrm{test}}.
+\end{equation}
+
+The three datasets serve different purposes:
+
+\begin{description}[leftmargin=10mm,style=nextline]
+
+    \item[Training dataset.]
+ Estimation of model parameters and feature standardisation parameters.
+
+    \item[Validation dataset.]
+    Comparison of candidate forecasting models and selection of model hyperparameters.
+
+    \item[Test dataset.]
+    Assessment of the forecasting performance of the selected model on unseen target observations.
+\end{description}
+
+During initial model training, the fitting set is
+
+\begin{equation*}
+    \mathcal{I}_{\mathrm{fit}} = \mathcal{I}_{\mathrm{train}}.
+\end{equation*}
+
+Following model selection, the selected learning-based model may be refitted using the combined training and validation datasets:
+
+\begin{equation*}
+    \mathcal{I}_{\mathrm{fit}} = \mathcal{I}_{\mathrm{train}}\cup\mathcal{I}_{\mathrm{val}}.
+\end{equation*}
+
+In this case, both the feature standardisation parameters and model parameters are re-estimated using the expanded fitting dataset.
+
+All observations used for parameter estimation must be available at the corresponding fitting cutoff.
+
+During the validation and test periods, forecasts are generated sequentially.
+The fitted model and standardisation parameters remain fixed, while historical predictors are updated as new observations become available.
+
+This procedure represents sequential one-day-ahead forecasting rather than forecasting the entire evaluation period from a single forecast origin.
+
+\subsection{Model Selection}
+
+The candidate forecasting models are defined as
+
+\begin{equation*}
+    \mathcal{A} = \{P,S,R_1,R_{10},R_{100}\},
+\end{equation*}
+
+where $P$ and $S$ denote the persistence and weekly seasonal naive models, respectively, and $R_{\lambda}$ denotes Ridge Regression with regularisation parameter $\lambda$.
+
+Each candidate model is evaluated using the Mean Absolute Error (MAE) defined in Equation~\eqref{eq:mae} over the validation period:
+
+\begin{equation*}
+    \operatorname{MAE}_{\mathrm{val}}(a) = \frac{1}{|\mathcal{I}_{\mathrm{val}}|}
+    \sum_{d \in \mathcal{I}_{\mathrm{val}}}
+    \left|
+        Y_d - \widehat{Y}^{(a)}_{d\mid d - 1}
+    \right|,
+    \qquad a \in \mathcal{A},
+\end{equation*}
+
+where $\widehat{Y}^{(a)}_{d\mid d - 1}$ denotes the forecast generated by candidate model $a$ after applying the non-negative output transformation in Equation~\eqref{eq:output}.
+
+The validation set contains a common set of target dates for which the observed targets and all required predictors are available.
+
+We select the optimal candidate under the validation criterion as
+
+\begin{equation}\label{eq:selection}
+    a^\star \in \underset{a \in \mathcal{A}} {\operatorname{argmin}} \operatorname{MAE}_{\mathrm{val}}(a).
+\end{equation}
+
+If multiple candidates achieve the minimum validation MAE, a predefined tie-breaking rule is applied.
+
+The selected candidate may be either a baseline model or a Ridge Regression model.
+
+After model selection and any subsequent refitting, the test dataset is used exclusively for performance assessment.
+
+The evaluation framework can also be extended to rolling-origin time-series cross-validation
+\cite{fpp}, provided that the temporal ordering
+and information-availability requirements are preserved at each forecast origin.
+
+\subsection{Forecast Evaluation Metrics}
+
+Let $\mathcal{I}$ denote a non-empty set of evaluation target dates, with
+
+\[
+    N = |\mathcal{I}|.
+\]
+
+The forecast error for target reporting date $d$ is defined as
+
+\begin{equation*}
+    e_d = Y_d - \widehat{Y}_{d\mid d - 1}.
+\end{equation*}
+
+Forecasting performance is evaluated using the following error measures \cite{fpp,metrics}.
+
+\paragraph{Mean Absolute Error (MAE)}
+
+\begin{equation}\label{eq:mae}
+    \operatorname{MAE} = \frac{1}{N} \sum_{d \in \mathcal{I}}|e_d|.
+\end{equation}
+
+MAE measures the average absolute magnitude of forecast errors and serves as the primary model selection criterion.
+
+\paragraph{Root Mean Squared Error (RMSE)}
+
+\begin{equation*}
+    \operatorname{RMSE} = \sqrt{ \frac{1}{N} \sum_{d \in \mathcal{I}}e_d^2 }.
+\end{equation*}
+
+RMSE penalises large forecast errors more heavily than MAE.
+
+\paragraph{Mean Forecast Error (Bias)}
+
+\begin{equation*}
+    \operatorname{Bias} = \frac{1}{N} \sum_{d \in \mathcal{I}}e_d.
+\end{equation*}
+
+Under the adopted error convention, a positive bias indicates systematic underprediction, while a negative bias indicates systematic overprediction on average.
+
+\paragraph{Mean Absolute Percentage Error (MAPE).}
+
+For strictly positive observed target values, MAPE is defined as
+
+\begin{equation*}
+    \operatorname{MAPE} = \frac{100}{N} \sum_{d \in \mathcal{I}} \left| \frac{e_d}{Y_d} \right|.
+\end{equation*}
+
+MAPE expresses forecast errors relative to the observed target values.
+However, it is undefined when $Y_d = 0$ and may be unstable when observed values are close to zero.
+
+For datasets containing zero or near-zero target values, MAE and RMSE are preferred.
+
+MAE, RMSE and Bias are expressed in the same units as the forecasting target, while MAPE is expressed as a percentage.
+
+In the Melbourne Water application, forecasting performance is evaluated against observed bulk supplied water volumes, which serve as a proxy for aggregate water demand.
+
+\section{Melbourne Water Application and Worked Examples}\label{sec:case}
+
+\subsection{Historical Dataset and Chronological Data Splitting}
+
+The Melbourne Water application considers daily bulk supplied water volumes from 1 January 2010 to 31 December 2019, extracted from the dataset described in Section~\ref{sec:data}.
+The historical extract contains 3,652 daily observations, with no missing target values, duplicate reporting dates or missing calendar dates.
+All observed volumes are positive.
+Table~\ref{tab:mw_summary} summarises the historical series.
+
+\begin{table}[htbp]
+\centering
+\caption{Descriptive statistics of daily bulk supplied water volume, 2010-2019.}
+\label{tab:mw_summary}
+\begin{tabular}{@{}lr@{}}
+    \toprule
+    Statistic                      & Value \\
+    \midrule
+    Number of observations         & 3,652 \\
+    Minimum (ML)                   & 784 \\
+    Mean (ML)                      & 1,119.60 \\
+    Median (ML)                    & 1,077.50 \\
+    Sample standard deviation (ML) & 182.06 \\
+    Maximum (ML)                   & 2,000 \\
+    \bottomrule
+\end{tabular}
+\end{table}
+
+Following Section~\ref{sec:evaluation} and the chronological ordering in Equation~\eqref{eq:order}, the historical observations are divided chronologically into the periods shown in Table~\ref{tab:mw_split}.
+
+\begin{table}[htbp]
+\centering
+\caption{Chronological data splitting and usable forecasting targets.}
+\label{tab:mw_split}
+\begin{tabular}{@{}llrr@{}}
+    \toprule
+    Period     & Role       & Observations & Usable targets \\
+    \midrule
+    2010-2017 & Training   & 2,922        & 2,894 \\
+    2018       & Validation & 365          & 365 \\
+    2019       & Evaluation & 365          & 365 \\
+    \midrule
+    Total      &            & 3,652        & 3,624 \\
+    \bottomrule
+\end{tabular}
+\end{table}
+
+With a maximum lag and rolling-window length of 28 days, the first 28 observations provide the initial feature history.
+The remaining 3,624 dates have sufficient historical observations for constructing the selected predictors.
+
+The learning-based candidate models are fitted on the training period, and all candidate models are compared on the 2018 validation period using the selection criterion in Equation~\eqref{eq:selection}.
+After model selection, the selected learning-based model may be refitted on the combined training and validation periods, containing 3,259 usable target observations.
+Note that during the 2019 evaluation period, the model and standardisation parameters remain fixed, while historical predictors are updated as new observations become available.
+
+The 2019 period has previously been examined in exploratory forecasting work and is therefore used for retrospective evaluation.
+Independent assessment requires an additional, previously unexamined period.
+
+\subsection{Exploratory Data Analysis}
+
+Exploratory data analysis examines the temporal characteristics of the observed series and provides a basis for assessing the feature configuration in Section~\ref{sec:features}.
+The full series is shown for descriptive purposes, while the seasonal and autocorrelation analyses are restricted to the training period (2010-2017).
+
+\paragraph{Historical time series}
+
+Figure~\ref{fig:mw_history} shows daily bulk supplied volume over the selected historical period.
+Recurring annual fluctuations and short-term variations are apparent, together with changes in the overall level of supplied volume across years.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth]{figures/historical_supply.png}
+    \caption{Daily bulk supplied water volume, 2010-2019, with chronological data-splitting boundaries.}
+    \label{fig:mw_history}
+\end{figure}
+
+\paragraph{Annual seasonality}
+
+Let $\mathcal{D}_m$ denote the set of training-period reporting dates belonging to calendar month $m$.
+The average daily supplied volume for month $m$ is
+\begin{equation*}
+    \overline{Y}_m = \frac{1}{|\mathcal{D}_m|} \sum_{d \in \mathcal{D}_m}Y_d, \qquad m = 1,\ldots,12.
+\end{equation*}
+
+Figure~\ref{fig:mw_monthly} shows higher average supplied volumes during the Australian summer and lower volumes during winter.
+February has the highest average daily volume (1,255.24 ML), while July has the lowest (982.70 ML).
+This pattern motivates the inclusion of annual Fourier features.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.94\linewidth]{figures/monthly_seasonality.png}
+    \caption{Mean daily supplied water volume by calendar month, training period 2010-2017.}
+    \label{fig:mw_monthly}
+\end{figure}
+
+\paragraph{Weekly seasonality.}
+
+Similarly, let $\mathcal{D}^{\mathrm{week}}_j$ denote the set of training-period reporting dates corresponding to weekday $j$, where Monday is represented by zero.
+The mean daily supplied volume for each weekday is
+\begin{equation*}
+    \overline{Y}^{\mathrm{week}}_j = \frac{1}{|\mathcal{D}^{\mathrm{week}}_j|} \sum_{d \in \mathcal{D}^{\mathrm{week}}_j}Y_d, \qquad j = 0,\ldots,6.
+\end{equation*}
+
+As shown in Figure~\ref{fig:mw_weekday}, mean daily supplied volume is lower on Saturday (1,039.30 ML) than on Monday (1,108.73 ML).
+Although the weekly differences are smaller than the annual variation, they motivate considering weekday indicators as candidate predictors.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.94\linewidth]{figures/weekday_seasonality.png}
+    \caption{Mean daily supplied water volume by weekday, training period 2010-2017.}
+    \label{fig:mw_weekday}
+\end{figure}
+
+\paragraph{Autocorrelation.}
+
+Let $Y_1,\ldots,Y_{n_{\mathrm{hist}}}$ denote the complete training-period series, including the initial feature history, and let $\overline{Y}$ denote its sample mean.
+The sample autocorrelation at lag $k$ is defined as
+\begin{equation*}
+    \widehat{\rho}(k) = \frac{\displaystyle\sum_{d = k + 1}^{n_{\mathrm{hist}}}
+    (Y_d - \overline{Y})(Y_{d - k} - \overline{Y})}
+    {\displaystyle\sum_{d = 1}^{n_{\mathrm{hist}}}
+    (Y_d - \overline{Y})^2},
+    \qquad 1 \leq k < n_{\mathrm{hist}},
+\end{equation*}
+provided that the denominator is positive.
+
+Figure~\ref{fig:mw_acf} presents sample autocorrelations for lags 1-28.
+The lag-1 autocorrelation is approximately 0.849, and positive autocorrelation remains at lags 7, 14 and 28 (approximately 0.678, 0.652 and 0.581, respectively).
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.94\linewidth]{figures/training_acf.png}
+    \caption{Sample autocorrelation of daily supplied water volume, training period 2010-2017.}
+    \label{fig:mw_acf}
+\end{figure}
+
+These results indicate substantial temporal dependence and motivate the use of recent lagged observations and rolling statistics.
+Since autocorrelation in the original series may also reflect seasonality and changes in the series level, it does not establish the independent predictive contribution of any particular lag.
+The selected feature configuration remains subject to chronological model evaluation.
+
+\subsection{Forecasting Configuration}
+
+For convenience, we summarise the forecasting configuration for the Melbourne Water application below.
+It combines the historical and calendar features introduced in Section~\ref{sec:features} with the models and evaluation procedure in Sections~\ref{sec:models} and~\ref{sec:evaluation}.
+
+\begin{tabularx}{\textwidth}{@{}p{43mm}Y@{}}
+    \toprule
+    Item                      & Specification \\
+    \midrule
+    Forecasting entity        & Melbourne Water aggregate bulk supply series. \\
+    Forecasting target        & Daily supplied volume (\texttt{supplied\_ML}), in ML per daily reporting interval. \\
+    Target interpretation     & Proxy for aggregate water demand. \\
+    Forecast horizon          & One reporting day ahead ($h = 1$). \\
+    Lag features              & 1, 2, 3, 7, 14 and 28 days. \\
+    Rolling statistics        & Means and sample standard deviations over 7, 14 and 28 days. \\
+    Calendar features         & Seven weekday indicators and four annual Fourier features. \\
+    Number of predictors      & $n_x = 23$. \\
+    Candidate models          & Persistence, weekly seasonal naive and Ridge Regression. \\
+    Regularisation parameters & $\lambda \in \{1,10,100\}$ for Ridge Regression. \\
+    Model selection           & Validation MAE. \\
+    Evaluation metrics        & MAE, RMSE, Bias and MAPE, where applicable. \\
+    Forecast output           & Predicted daily supplied water volume (ML). \\
+    \bottomrule
+\end{tabularx}
+
+Feature standardisation and parameter estimation use only the designated fitting data.
+All candidates are evaluated on common target dates.
+The reporting calendar is retained during feature construction so that missing dates cannot silently alter the lag positions or rolling-window lengths.
+
+\subsection{Worked Example of Feature Construction and Forecasting}
+
+Consider a synthetic example with seven consecutive daily observations, measured in ML:
+\[
+    (Y_1,\ldots,Y_7) = (1000,1020,1010,1030,1040,1050,1060).
+\]
+The objective is to forecast day 8 at origin $o = 7$, with $h = 1$.
+Using the target-date notation for one-day-ahead forecasts introduced in Section~\ref{sec:features}, select lag 1, lag 7 and the seven-day rolling mean:
+\begin{align*}
+    L_{8,1}&= Y_7 = 1060,\\
+    L_{8,7}&= Y_1 = 1000,\\
+    \mu_{8,7}&= \frac{1}{7}\sum_{j = 1}^{7}Y_{8 - j}
+    = \frac{7210}{7} = 1030.
+\end{align*}
+Hence, the reduced feature vector is
+\[
+    \bm{x}_8 = (1060,1000,1030)^\top.
+\]
+
+Applying the baseline forecasting models in Equation~\eqref{eq:baselines}, we obtain the persistence and weekly seasonal naive forecasts:
+\[
+    \widehat{Y}^{P}_{8\mid 7} = 1060\ \mathrm{ML}, \qquad \widehat{Y}^{S}_{8\mid 7} = 1000\ \mathrm{ML}.
+\]
+
+To illustrate forecasting with a linear model, we consider the following assumed coefficients in the original feature units:
+\begin{equation*}
+    \widehat{Y}^{\mathrm{illustrative}}_{d\mid d - 1} = 40 + 0.5L_{d,1} + 0.3L_{d,7} + 0.2\mu_{d,7}.
+\end{equation*}
+Substituting the day-8 predictors, we have
+\begin{align*}
+    \widehat{Y}^{\mathrm{illustrative}}_{8\mid 7} &= 40 + 0.5(1060) + 0.3(1000) + 0.2(1030)\\
+    &= 1076\ \mathrm{ML}.
+\end{align*}
+The coefficients are assumed for illustration rather than estimated from the seven historical observations.
+The forecast is positive, so the non-negative output transformation does not alter it.
+
+Now we suppose that the observed volume for day 8 subsequently becomes available, with $Y_8 = 1080$ ML.
+The forecast errors are as follows.
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+    \toprule
+    Model                     & Forecast (ML) & Error (ML) & $|\text{Error}|$ (ML) \\
+    \midrule
+    Persistence               & 1060          & 20         & 20 \\
+    Weekly seasonal naive     & 1000          & 80         & 80 \\
+    Illustrative linear model & 1076          & 4          & 4 \\
+    \bottomrule
+\end{tabular}
+\end{center}
+For the illustrative linear model, the error measures are
+\begin{align*}
+    \operatorname{MAE}&= 4\ \mathrm{ML},\\
+    \operatorname{RMSE}&= \sqrt{4^2} = 4\ \mathrm{ML},\\
+    \operatorname{Bias}&= 4\ \mathrm{ML},\\
+    \operatorname{MAPE}&= 100\left|\frac{1080 - 1076}{1080}\right|
+    \approx 0.3704\%.
+\end{align*}
+This example demonstrates feature construction, forecast calculation and evaluation for one target date.
+Model selection requires a representative chronological validation period.
+
+\subsection{Worked Example of Ridge Regression}
+
+Consider a separate synthetic training dataset consisting of three predictor-target pairs with one historical predictor:
+\begin{center}
+\begin{tabular}{@{}crr@{}}
+    \toprule
+    Training observation & Predictor $x$ (ML) & Target $y$ (ML) \\
+    \midrule
+    1                    & 1000               & 1050 \\
+    2                    & 1100               & 1150 \\
+    3                    & 1200               & 1250 \\
+    \bottomrule
+\end{tabular}
+\end{center}
+Here, the objective is to estimate the intercept $\theta_0$ and slope $\theta_1$ for Ridge Regression with $\lambda = 1$.
+
+\paragraph{Feature standardisation.}
+The fitting mean and population standard deviation are
+\[
+    m = 1100,\qquad v = \sqrt{\frac{20000}{3}} \approx 81.6497.
+\]
+Applying the standardisation in Equation~\eqref{eq:scaler} in Section~\ref{sec:models} gives
+\[
+    \bm{U}_c = \bm{U} = (-\sqrt{1.5},0,\sqrt{1.5})^\top, \qquad \bm{y}_c = (-100,0,100)^\top,
+\]
+where the mean target is $\overline{Y} = 1150$.
+
+\paragraph{Parameter estimation.}
+From the regularised normal equation in Equation~\eqref{eq:normaleq}, we obtain
+\begin{align*}
+    \widehat{\theta}_1 &= \frac{\bm{U}_c^\top\bm{y}_c}{\bm{U}_c^\top\bm{U}_c + \lambda}\\
+    &= \frac{200\sqrt{1.5}}{3 + 1}\\
+    &= 50\sqrt{1.5} \approx 61.2372.
+\end{align*}
+Since the standardised predictor has zero mean, Equation~\eqref{eq:intercept} gives $\widehat{\theta}_0 = 1150$.
+The fitted linear prediction rule is
+\begin{equation*}
+    \widehat{Y}^{\mathrm{raw}} = 1150 + 50\sqrt{1.5}\,u.
+\end{equation*}
+
+\paragraph{Forecast calculation.}
+For a new available predictor value $x_{\mathrm{new}} = 1250$ ML, the standardised value is
+\[
+    u_{\mathrm{new}} = \frac{1250 - 1100}{\sqrt{20000/3}} = \frac{3}{2}\sqrt{1.5}.
+\]
+Applying the fitted model and the non-negative output transformation according to Equation~\eqref{eq:nonnegative_ridge} gives
+\begin{align*}
+    \widehat{Y}_{\mathrm{new}} &= \max\left\{0,1150 + 50\sqrt{1.5}\left(\frac32\sqrt{1.5}\right)\right\}\\
+    &= 1262.5\ \mathrm{ML}.
+\end{align*}
+
+\paragraph{Effect of regularisation.}
+The fitted Ridge predictions on the training data are $(1075,1150,1225)$ ML.
+Thus the residual sum of squares is 1,250 and the regularisation penalty is $1(50\sqrt{1.5})^2 = 3750$.
+
+For comparison, the ordinary least squares (OLS) solution fits the three training observations exactly, with intercept 1,150 and standardised slope $100\sqrt{2/3}$.
+Evaluating both solutions under the same Ridge objective with $\lambda = 1$, we have
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+    \toprule
+    Quantity                & OLS     & Ridge \\
+    \midrule
+    Intercept               & 1150    & 1150 \\
+    Standardised slope      & 81.6497 & 61.2372 \\
+    Residual sum of squares & 0       & 1250 \\
+    Regularisation penalty  & 6666.67 & 3750 \\
+    Regularised objective   & 6666.67 & 5000 \\
+    \bottomrule
+\end{tabular}
+\end{center}
+The Ridge solution has a smaller slope magnitude and a lower regularised objective value, despite having a non-zero training error.
+This illustrates the trade-off between historical fit and coefficient shrinkage.
+
+The worked examples illustrate the mathematical procedures of the framework.
+Empirical forecast performance on the Melbourne Water series remains to be assessed under the specified model configuration and chronological evaluation procedure.
+
+\section{Limitations and MILP Integration}\label{sec:limitations}
+
+\subsection{Limitations}
+
+The proposed forecasting framework is subject to the following limitations.
+
+\paragraph{Data representation.}
+
+In the Melbourne Water application, daily bulk supplied water volume is used as a proxy for aggregate water demand rather than a direct measurement of end-user consumption.
+As discussed in Section~\ref{sec:data}, the relationship between supplied volume and actual consumption is influenced by water losses, storage changes and other water transfers.
+
+\paragraph{Model structure and predictors.}
+
+Ridge Regression represents a linear relationship between the forecasting target and the constructed predictor vector.
+Although lagged observations, rolling statistics and Fourier features provide flexibility in representing temporal patterns, more complex nonlinear relationships may require alternative forecasting models \cite{adamowski2012,ghalehkhondabi2017}.
+The current configuration does not incorporate external variables such as weather conditions, public holidays and water restrictions.
+
+\paragraph{Forecast horizon and uncertainty.}
+
+The Melbourne Water configuration considers one-day-ahead point forecasts.
+Forecasting performance at longer horizons must be evaluated separately.
+The current formulation does not explicitly quantify forecast uncertainty.
+Prediction intervals and probabilistic forecasting methods represent potential extensions of the proposed framework.
+
+\subsection{Integration with AquaBlend MILP}
+
+The forecasting framework can support the AquaBlend optimisation model by providing estimates of future water demand.
+
+In the AquaBlend MILP mathematical formulation, $D_z$ denotes the required water delivery to demand zone $z$, expressed in ML/day \cite{milp}.
+
+The integration of forecasting and optimisation requires consistency between the forecasting target, geographical boundary, reporting interval and demand definition used in the MILP.
+
+\paragraph{Direct integration using zone-level demand forecasts.}
+
+Suppose suitable historical demand observations are available for each demand zone $z$.
+
+Let
+
+\[
+    \widehat{Y}_{z,d\mid o}
+\]
+
+denote the forecast water demand volume for zone $z$ during reporting interval $d = o + h$, issued at forecast origin $o$.
+
+Let $\Delta_d > 0$ denote the duration of the reporting interval in days.
+We define the corresponding forecast-based average daily demand input as
+
+\begin{equation}\label{eq:forecast_demand}
+    D_z^{(d\mid o)} = \frac{\widehat{Y}_{z,d\mid o}}{\Delta_d}.
+\end{equation}
+
+For daily reporting intervals, $\Delta_d = 1$, so the numerical value of the forecast daily volume corresponds directly to the demand input in ML/day.
+
+Since the current AquaBlend MILP is formulated as a single-period model, the optimisation problem can be solved separately for each forecast target date using the corresponding forecast-based demand inputs.
+
+Using Equation~\eqref{eq:forecast_demand}, we can express the demand constraint in the AquaBlend optimisation model as
+
+\begin{equation}\label{eq:forecast_milp}
+    \sum_{t \in \mathcal{T}}c_{tz} \geq D_z^{(d\mid o)}, \qquad z \in \mathcal{Z},
+\end{equation}
+
+where $\mathcal{T}$ denotes the set of treatment plants, $\mathcal{Z}$ denotes the set of demand zones, and $c_{tz}$ denotes the water flow supplied from treatment plant $t$ to demand zone $z$, expressed in ML/day.
+
+For each forecast target date, provided that a feasible solution exists, the MILP determines a minimum-cost strategy for source withdrawals, treatment decisions and water allocation while satisfying the demand constraint in Equation~\eqref{eq:forecast_milp} and the remaining network capacity and water-quality constraints.
+
+\paragraph{Demand scenarios using aggregate forecasts.}
+
+When only aggregate supplied-volume observations are available, as in the Melbourne Water application, individual zone demands cannot be directly identified.
+
+However, aggregate forecasts may provide a basis for constructing illustrative demand scenarios.
+
+Let $Y^{\mathrm{ref}} > 0$ denote a reference aggregate supplied-water volume, and let $\widehat{Y}_{d\mid o}$ denote the forecast aggregate volume for reporting interval $d$.
+
+Assuming comparable reporting intervals and geographical boundaries, we define the relative supply index as
+
+\begin{equation*}
+    r_{d\mid o} = \frac{\widehat{Y}_{d\mid o}}{Y^{\mathrm{ref}}}.
+\end{equation*}
+
+Given baseline demand inputs $D_z^{\mathrm{base}}$ corresponding to the reference condition, we can construct an illustrative demand scenario as
+
+\begin{equation}\label{eq:demand_scenario}
+    D_z^{(d\mid o)} = r_{d\mid o}D_z^{\mathrm{base}}, \qquad z \in \mathcal{Z}.
+\end{equation}
+
+This scenario assumes that zone demands change proportionally to the forecast aggregate supplied-water volume relative to its reference level.
+
+Note that this proportional scaling preserves the relative distribution of demand across zones whenever the scaled total demand is positive.
+
+The assumed relationship between aggregate supplied-water volume and individual zone demands must be validated before operational use.
+Without supporting zone-level data, Equation~\eqref{eq:demand_scenario} represents a sensitivity-analysis scenario rather than a calibrated zone-demand forecast.
+
+\paragraph{Forecast-driven optimisation.}
+
+The integration of forecasting and optimisation establishes a workflow in which future demand estimates inform the allocation and treatment of available water resources.
+
+The forecasting component provides demand estimates, while the MILP component determines a minimum-cost feasible supply and treatment strategy, subject to the specified constraints.
+
+Note that satisfying the forecast-based demand constraint does not guarantee that actual future demand will be satisfied, since forecasting errors may occur.
+
+Future extensions may incorporate multiple forecast-based demand scenarios, prediction intervals and uncertainty-aware optimisation.
+
+The proposed formulation establishes a mathematical basis for the subsequent integration of water demand forecasting with the AquaBlend MILP optimisation framework.
+
+Figure~\ref{fig:forecasting-milp-workflow} summarises the
+proposed link between the Melbourne Water aggregate bulk-supply forecasting case study and the single-period AquaBlend MILP.
+The two branches represent alternative demand configurations:
+a single aggregate demand zone, or separate demand zones with zone-level demand inputs. Where zone-level observations are unavailable, aggregate forecasts can be used to construct
+illustrative zone-level demand scenarios through explicit allocation assumptions.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.85\linewidth]{figures/forecasting_to_MILP_workflow.png}
+    \caption{Proposed forecasting-to-MILP workflow.}
+    \label{fig:forecasting-milp-workflow}
+\end{figure}
+
+\clearpage
+\begin{thebibliography}{99}
+\raggedright
+\bibitem{datavic} Melbourne Water Corporation. \emph{Water Supply - Daily Volume Drawn from storage dams operated by Melbourne Water}. DataVic catalogue. Accessed 8 December 2026.\newline
+\url{https://discover.data.vic.gov.au/dataset/water-supply-daily-volume-drawn-from-storage-dams-operated-by-melbourne-water1}.
+
+\bibitem{fpp} Hyndman, R.~J. and Athanasopoulos, G. \emph{Forecasting: Principles and Practice}, 3rd ed., OTexts, 2021.\newline
+\url{https://otexts.com/fpp3/}.
+
+\bibitem{ridge} Scikit-learn developers. \emph{Ridge: linear least squares with L2 regularisation}. Official API documentation. Accessed 8 December 2026.\newline
+\url{https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.Ridge.html}.
+
+\bibitem{lagged} Scikit-learn developers. \emph{Lagged features for time series forecasting}. Official worked example. Accessed 8 December 2026.\newline
+\url{https://scikit-learn.org/stable/auto_examples/applications/plot_time_series_lagged_features.html}.
+
+\bibitem{metrics} Scikit-learn developers. \emph{Metrics and scoring: quantifying the quality of predictions}. Official user guide, regression metrics. Accessed 8 December 2026.\newline
+\url{https://scikit-learn.org/stable/modules/model_evaluation.html#regression-metrics}.
+
+\bibitem{milp} AquaBlend MILP Stream. \emph{AquaBlend - MILP Mathematical Formulation}. Supplied project snapshot, Section 2, notation tables, including the demand input and treatment-plant index. Later repository revisions may update the notation.\newline
+\url{https://github.com/Chameleon-company/Aqua-Blend/blob/master/MILP/docs/formulation.pdf}.
+\bibitem{ghalehkhondabi2017} Ghalehkhondabi, I., Ardjmand, E., Young, W.~A., II, and Weckman, G.~R. (2017). Water demand forecasting: review of soft computing methods. \emph{Environmental Monitoring and Assessment}, 189, 313.\newline
+\url{https://doi.org/10.1007/s10661-017-6030-3}.
+
+\bibitem{adamowski2012} Adamowski, J., Chan, H.~F., Prasher, S.~O., Ozga-Zielinski, B., and Sliusarieva, A. (2012). Comparison of multiple linear and nonlinear regression, autoregressive integrated moving average, artificial neural network, and wavelet artificial neural network methods for urban water demand forecasting in Montreal, Canada. \emph{Water Resources Research}, 48, W01528.\newline
+\url{https://doi.org/10.1029/2010WR009945}.
+
+\bibitem{odan2012} Odan, F.~K. and Reis, L.~F.~R. (2012). Hybrid water demand forecasting model associating artificial neural network with Fourier series. \emph{Journal of Water Resources Planning and Management}, 138(3), 245-256.\newline
+\url{https://doi.org/10.1061/(ASCE)WR.1943-5452.0000177}.
+\end{thebibliography}
+\end{document}
