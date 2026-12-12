@@ -79,7 +79,7 @@ Scalar quantities carry their unit in the field name, e.g. `maximum_withdrawal_m
 ### 3.3 Where validation is documented
 
 - `docs/data_loader.md` §5 (checks on each input value: configuration and database, number and boolean parsing, sources, plants, demand zones, network links, quality-limit definitions) and §6 (which problems stop the load and which become validation issues).
-- `docs/preprocessing.md` §4 (invariants of `ModelParameters`: id, arc and quality coverage, numeric validity), §7 (which sources, plants and links are dropped), §8 (capacity and quality feasibility checks, structural warnings) and §12 (error behaviour).
+- `docs/preprocessing.md` §4 (invariants of `ModelParameters`: id, arc and quality coverage, numeric validity), §5–§6 (pH and other quality transformations), §7 (which sources, plants and links are dropped), §8 (capacity and quality feasibility checks, structural warnings) and §12 (error behaviour).
 - `json_contracts/model_input_specification.md` §3 (the rule for each JSON input field; §3.7 for `quality_limits`).
 - Who validates what: `data_loader.md` §7 and `preprocessing.md` §10.
 
