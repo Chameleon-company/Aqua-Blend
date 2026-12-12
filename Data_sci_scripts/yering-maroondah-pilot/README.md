@@ -34,7 +34,7 @@ This simulation covers blending only. It applies quality constraints at the plan
 
 ## Files and placement
 
-Place this folder at `Data_sci_scripts/task24_pilot/` in an Aqua-Blend checkout. At the repository root, `MILP/` and `Data_sci_scripts/` are sibling folders. The model code is in `MILP/src/`.
+Place this folder at `Data_sci_scripts/yering-maroondah-pilot/` in an Aqua-Blend checkout. At the repository root, `MILP/` and `Data_sci_scripts/` are sibling folders. The model code is in `MILP/src/`.
 
 | File | Purpose |
 |---|---|
@@ -52,7 +52,7 @@ The runner imports the repository’s data loader, preprocessing, model, postpro
 From the repository root, change to the pilot folder and create a virtual environment with Python 3.11 or 3.12.
 
 ```sh
-cd Data_sci_scripts/task24_pilot
+cd Data_sci_scripts/yering-maroondah-pilot
 python -m venv .venv
 ```
 
