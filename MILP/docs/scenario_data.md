@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-`src/contracts/scenario_data.py` defines the data structures passed from data loading to preprocessing.
+[`src/contracts/scenario_data.py`](../src/contracts/scenario_data.py) defines the data structures passed from data loading to preprocessing.
 
 ```text
 Scenario JSON + Supabase or inline source rows
@@ -26,7 +26,7 @@ Scenario JSON + Supabase or inline source rows
 
 `ScenarioData` is the boundary between external data sources and the mathematical model.
 
-The contract is kept separate from `data_loader.py` so that:
+The contract is kept separate from [`data_loader.py`](../src/data_loader.py) so that:
 
 - the loader, preprocessing and tests import one shared definition;
 - database-specific names are converted to contract names before data enters the contract;
@@ -78,10 +78,10 @@ Scalar quantities carry their unit in the field name, e.g. `maximum_withdrawal_m
 
 ### 3.3 Where validation is documented
 
-- `docs/data_loader.md` §5 (checks on each input value: configuration and database, number and boolean parsing, sources, plants, demand zones, network links, quality-limit definitions) and §6 (which problems stop the load and which become validation issues).
-- `docs/preprocessing.md` §4 (invariants of `ModelParameters`: id, arc and quality coverage, numeric validity), §5–§6 (pH and other quality transformations), §7 (which sources, plants and links are dropped), §8 (capacity and quality feasibility checks, structural warnings) and §12 (error behaviour).
-- `json_contracts/model_input_specification.md` §3 (the rule for each JSON input field; §3.7 for `quality_limits`).
-- Who validates what: `data_loader.md` §7 and `preprocessing.md` §10.
+- [`docs/data_loader.md`](data_loader.md) [§5](data_loader.md#5-validation-rules) (checks on each input value: configuration and database, number and boolean parsing, sources, plants, demand zones, network links, quality-limit definitions) and [§6](data_loader.md#6-error-behaviour) (which problems stop the load and which become validation issues).
+- [`docs/preprocessing.md`](preprocessing.md) [§4](preprocessing.md#4-formal-contract-invariants) (invariants of `ModelParameters`: id, arc and quality coverage, numeric validity), [§5](preprocessing.md#5-ph-transformation)–[§6](preprocessing.md#6-other-quality-transformations) (pH and other quality transformations), [§7](preprocessing.md#7-entity-and-arc-filtering) (which sources, plants and links are dropped), [§8](preprocessing.md#8-pre-solver-checks) (capacity and quality feasibility checks, structural warnings) and [§12](preprocessing.md#12-error-behaviour) (error behaviour).
+- [`json_contracts/model_input_specification.md`](../json_contracts/model_input_specification.md) [§3](../json_contracts/model_input_specification.md#3-field-specification) (the rule for each JSON input field; [§3.7](../json_contracts/model_input_specification.md#37-quality_limits--p-in-mathcalp) for `quality_limits`).
+- Who validates what: [`data_loader.md` §7](data_loader.md#7-responsibility-boundary) and [`preprocessing.md` §10](preprocessing.md#10-responsibility-boundaries).
 
 ---
 
@@ -98,7 +98,7 @@ contract: maximum_withdrawal_ml_per_day
 
 ### 4.2 Quality keys
 
-Source quality values are stored as `quality: dict[str, float]`. Each parameter definition in `quality_limits["parameters"]` has an `id`, used as the key by the loader, preprocessing and model, and a display `name`. The full field rules are in `json_contracts/model_input_specification.md` §3.7.
+Source quality values are stored as `quality: dict[str, float]`. Each parameter definition in `quality_limits["parameters"]` has an `id`, used as the key by the loader, preprocessing and model, and a display `name`. The full field rules are in [`json_contracts/model_input_specification.md` §3.7](../json_contracts/model_input_specification.md#37-quality_limits--p-in-mathcalp).
 
 For a strict, formulation-ready scenario, every usable source must satisfy:
 
@@ -269,7 +269,7 @@ Because unmet demand is not supported, a `demand_must_be_met` flag would always 
 |---|---|---|
 | `(source_id, plant_id)`, `(plant_id, zone_id)` | `source_plant_arcs`, `plant_zone_arcs` | Existing arc sets |
 | `maximum_flow_ml_per_day` | `source_plant_link_capacity`, `plant_zone_link_capacity` | \(\overline{L}_{st}\), \(\overline{L}_{tz}\) |
-| `transfer_cost_aud_per_ml` | Not mapped yet | Formulation eq. (1) has the arc transfer costs \(C_{st}\) and \(C_{tz}\), but preprocessing does not build them and `model.py` has no transfer-cost term. |
+| `transfer_cost_aud_per_ml` | Not mapped yet | Formulation eq. (1) has the arc transfer costs \(C_{st}\) and \(C_{tz}\), but preprocessing does not build them and [`model.py`](../src/model.py) has no transfer-cost term. |
 
 ---
 
@@ -297,7 +297,7 @@ parameters = preprocess_scenario(scenario)
 | `validation_issues` | `tuple[str, ...]` | Blocking loader issues. | Controls readiness and strict preprocessing | Empty means no blocking loader issues. |
 | `is_ready` | computed property | Convenience readiness result. | CLI summaries and gating | True only when `validation_issues` is empty. |
 
-There is no `treatment` dictionary: plant-level removal processes and inlet limits are carried by `PlantInput` (§5).
+There is no `treatment` dictionary: plant-level removal processes and inlet limits are carried by `PlantInput` ([§5](#5-plantinput)).
 
 `is_ready=True` means the loader found no blocking issue under the current policy, and thus, the scenario data is ready to forwarded to the next steps.
 
@@ -307,7 +307,7 @@ There is no `treatment` dictionary: plant-level removal processes and inlet limi
 
 Adding a new parameter needs no change to the contract classes:
 
-1. Add its definition to `quality_limits["parameters"]`, including `source_field` (and optionally `estimated_field` and `provenance_field`); see `json_contracts/model_input_specification.md` §3.7.
+1. Add its definition to `quality_limits["parameters"]`, including `source_field` (and optionally `estimated_field` and `provenance_field`); see [`json_contracts/model_input_specification.md` §3.7](../json_contracts/model_input_specification.md#37-quality_limits--p-in-mathcalp).
 2. Make sure the database view or inline source rows provide a value under that field for every usable source;
 3. Use the `identity` transform, or add a new transform if the parameter does not blend linearly (the loader, preprocessing and postprocessing each list the supported transforms).
 4. Add focused tests for the transformation and feasibility.
