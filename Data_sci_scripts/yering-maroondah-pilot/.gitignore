@@ -1,0 +1,4 @@
+my_results/
+__pycache__/
+.ipynb_checkpoints/
+.venv/
