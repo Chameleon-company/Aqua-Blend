@@ -106,6 +106,8 @@ For a strict, formulation-ready scenario, every usable source must satisfy:
 set(source.quality) == set(scenario.quality_limits["parameters"])
 ```
 
+Keys must match exactly, including case (`ph` and `pH` are different keys). The check fails immediately when a source value is missing, a source has an unknown parameter, a limit has no matching source value, or different names (such as `alkalinity_mg_l_caco3` and `alkalinity`) are used on the two sides.
+
 Values are loaded from the configured Supabase view or from inline source rows, using each parameter's `source_field`. The scenario `sources` array is only a selection list and does not repeat the measurements.
 
 ### 4.3 Field reference
@@ -299,7 +301,7 @@ parameters = preprocess_scenario(scenario)
 
 There is no `treatment` dictionary: plant-level removal processes and inlet limits are carried by `PlantInput` ([§5](#5-plantinput)).
 
-`is_ready=True` means the loader found no blocking issue under the current policy, and thus, the scenario data is ready to forwarded to the next steps.
+`is_ready=True` means the loader found no blocking issue under the current policy, so the scenario can be passed to preprocessing.
 
 ---
 
@@ -308,7 +310,7 @@ There is no `treatment` dictionary: plant-level removal processes and inlet limi
 Adding a new parameter needs no change to the contract classes:
 
 1. Add its definition to `quality_limits["parameters"]`, including `source_field` (and optionally `estimated_field` and `provenance_field`); see [`json_contracts/model_input_specification.md` §3.7](../json_contracts/model_input_specification.md#37-quality_limits--p-in-mathcalp).
-2. Make sure the database view or inline source rows provide a value under that field for every usable source;
+2. Make sure the database view or inline source rows provide a value under that field for every usable source.
 3. Use the `identity` transform, or add a new transform if the parameter does not blend linearly (the loader, preprocessing and postprocessing each list the supported transforms).
 4. Add focused tests for the transformation and feasibility.
 
