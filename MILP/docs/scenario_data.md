@@ -5,7 +5,7 @@
 `src/contracts/scenario_data.py` defines the canonical data structures exchanged between the AquaBlend data-loading and preprocessing stages.
 
 ```text
-Scenario JSON + Supabase
+Scenario JSON + Supabase or inline source rows
           |
           v
     data_loader.py
@@ -24,7 +24,7 @@ Scenario JSON + Supabase
      model.py
 ```
 
-`ScenarioData` is the boundary between external data sources and the mathematical model. It is not a database schema, JSON schema, PuLP model, solver result, or reporting object.
+`ScenarioData` is the boundary between external data sources and the mathematical model. It is not a database schema, JSON schema, Pyomo model, solver result, or reporting object.
 
 ---
 
@@ -173,7 +173,7 @@ This same-key requirement prevents the source values and quality limits from dri
 | `forced_inactive` | `bool` | Explicitly excludes an otherwise available source. | Scenario JSON | Preprocessing omits the source and its outgoing arcs | Useful for outage and what-if scenarios. |
 | `minimum_withdrawal_ml_per_day` | `float \| None` | Minimum daily withdrawal when the source is active. | Database or scenario override | Becomes `source_min_withdrawal[source_id]` | Must be finite, non-negative and no greater than the maximum. |
 | `maximum_withdrawal_ml_per_day` | `float \| None` | Maximum daily withdrawal. | Database or scenario override | Becomes `source_max_withdrawal[source_id]` | Must be finite, non-negative and at least the minimum. |
-| `withdrawal_bounds_origin` | `str` | Records whether effective bounds came from the database, scenario overrides or both. | Derived by loader | Auditability and warnings | Expected values include `database`, `scenario_override` and `mixed`. |
+| `withdrawal_bounds_origin` | `str` | Records whether effective bounds came from the database, scenario overrides or both. | Derived by loader | Auditability and warnings | Values are `database`, `inline`, `scenario_override` or `mixed`. |
 | `fixed_activation_cost` | `float` | Cost incurred when the source is activated. | Scenario configuration | Becomes `source_fixed_cost[source_id]` | Must be finite and non-negative. |
 | `cost_per_ml` | `float \| None` | Variable cost per ML withdrawn. | Database | Becomes `source_unit_cost[source_id]` | Required for usable sources and must be non-negative. |
 | `quality` | `dict[str, float]` | Raw representative source-quality values keyed by canonical parameter identifier. | Database quality view, normalised by loader | Preprocessing transforms and writes `source_quality[(source_id, parameter_id)]` | Keys must match `quality_limits["parameters"]`. Values must be finite and valid for each parameter. |
@@ -214,7 +214,7 @@ Adding a new parameter such as fluoride does not require a new `SourceInput` fie
 
 ```python
 quality={
-    "pH": 7.2,
+    "ph": 7.2,
     "alkalinity": 45.0,
     "turbidity": 1.1,
     "fluoride": 0.7,
@@ -242,7 +242,7 @@ SourceInput(
     fixed_activation_cost=0.0,
     cost_per_ml=1.25,
     quality={
-        "pH": 7.2,
+        "ph": 7.2,
         "alkalinity": 45.0,
         "turbidity": 1.1,
     },
@@ -372,9 +372,8 @@ Represents one directed network connection from a source to a plant.
 | `source_id` | `str` | Source at the start of the arc. | Arc key `(source_id, plant_id)` | Must reference an available source. |
 | `plant_id` | `str` | Plant at the end of the arc. | Arc key `(source_id, plant_id)` | Must reference an existing plant. |
 | `enabled` | `bool` | Indicates whether the route is enabled. | Topology filtering | Disabled arcs should not enter model arc sets. |
-| `maximum_flow_ml_per_day` | `float \| None` | Maximum daily link flow. | `source_plant_link_capacity[(source_id, plant_id)]` |
-Required, finite and non-negative for a usable link. |
-| `transfer_cost_aud_per_ml` | `float \| None` | Variable transfer cost for each ML sent across the link. | Preprocessing and objective input | Optional; when supplied, must be finite and non-negative. `null` or omission means the cost is unknown, not zero. |
+| `maximum_flow_ml_per_day` | `float \| None` | Maximum daily link flow. | `source_plant_link_capacity[(source_id, plant_id)]` | Required, finite and non-negative for a usable link. |
+| `transfer_cost_aud_per_ml` | `float \| None` | Variable transfer cost for each ML sent across the link. | None yet: not passed to preprocessing or the objective | Optional; when supplied, must be finite and non-negative. `null` or omission means the cost is unknown, not zero. |
 
 ## 9.3 Formulation mapping
 
@@ -382,7 +381,7 @@ Required, finite and non-negative for a usable link. |
 |---|---|---|
 | `(source_id, plant_id)` | `source_plant_arcs` | Existing source-to-plant arc set |
 | `maximum_flow_ml_per_day` | `source_plant_link_capacity` | \(\overline{L}_{st}\) |
-| `transfer_cost_aud_per_ml` | `source_plant_transfer_cost[(source_id, plant_id)]` | Variable source-to-plant flow cost used in the objective. |
+| `transfer_cost_aud_per_ml` | Not mapped yet | Formulation eq. (1) has the arc transfer cost \(C_{st}\), but preprocessing does not build it and `model.py` has no transfer-cost term. |
 ---
 
 # 10. `PlantZoneLinkInput`
@@ -399,7 +398,7 @@ Represents one directed connection from a plant to a demand zone.
 | `zone_id` | `str` | Receiving demand zone. | Arc key `(plant_id, zone_id)` | Must reference an existing zone. |
 | `enabled` | `bool` | Indicates whether the route is enabled. | Topology filtering | Disabled arcs should not enter model arc sets. |
 | `maximum_flow_ml_per_day` | `float \| None` | Maximum daily link flow. | `plant_zone_link_capacity[(plant_id, zone_id)]` | Required, finite and non-negative for a usable link. |
-| `transfer_cost_aud_per_ml` | `float \| None` | Variable transfer cost for each ML sent across the link. | Preprocessing and objective input | Optional; when supplied, must be finite and non-negative. `null` or omission means the cost is unknown, not zero. |
+| `transfer_cost_aud_per_ml` | `float \| None` | Variable transfer cost for each ML sent across the link. | None yet: not passed to preprocessing or the objective | Optional; when supplied, must be finite and non-negative. `null` or omission means the cost is unknown, not zero. |
 
 ## 10.3 Formulation mapping
 
@@ -407,7 +406,7 @@ Represents one directed connection from a plant to a demand zone.
 |---|---|---|
 | `(plant_id, zone_id)` | `plant_zone_arcs` | Existing plant-to-zone arc set |
 | `maximum_flow_ml_per_day` | `plant_zone_link_capacity` | \(\overline{L}_{tz}\) |
-| `transfer_cost_aud_per_ml` | `plant_zone_transfer_cost[(plant_id, zone_id)]` | Variable plant-to-zone flow cost used in the objective. |
+| `transfer_cost_aud_per_ml` | Not mapped yet | Formulation eq. (1) has the arc transfer cost \(C_{tz}\), but preprocessing does not build it and `model.py` has no transfer-cost term. |
 ---
 
 # 11. `ScenarioData`
