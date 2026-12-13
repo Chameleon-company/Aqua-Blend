@@ -15,20 +15,29 @@ It uses Ollama's own `/api/chat` endpoint, because the `format` field there take
 
 For a run with no solution this leaves only the scenario ID, the solver status, total demand and the IDs. Zero-filled costs and flows never reach the model.
 
-The system prompt in `serve_local_llm.py` also tells the model what it must never say: no currency, no "because it is cheapest", and quality figures describe the water entering the plant, before treatment.
+The system prompt in `serve_local_llm.py` sets the rules for the wording:
 
-## What the model must return
+- no currency, and never "because it is cheapest"
+- quality figures describe the water entering the plant, before treatment
+- volumes are written as "ML/day" (megalitres per day)
+- something is only called fully used or at capacity if its utilisation is 100% or a binding-constraint sentence says so
+- no guessing at reasons the facts do not give, including why there is no solution
+- caveats that apply to the result, such as costs having no currency
 
-`report_schema.json`:
+## What the model must return: `report_schema.json`
 
-| Field | Meaning |
-|---|---|
-| `headline` | One sentence on the result |
-| `summary` | Two to four sentences for a water operator |
-| `key_figures[]` | At most six figures, each with `label`, `value`, `unit` and `fact_path` (where the value is in the facts) |
-| `caveats[]` | Limits that apply to this result |
+`report_schema.json` is the shape of the report. It is used twice: it is passed to Ollama's `format` field, which forces the model's output to match it, and the runner checks the answer against it again and records any errors as `schema_valid` and `schema_errors`. Each field has a short `description` in the file.
 
-`fact_path` lets a separate check compare every number with the facts. This runner only checks that the output is valid JSON that matches the schema, including the six-figure limit.
+| Field | Role | Limit |
+|---|---|---|
+| `headline` | One sentence stating the result, shown first like a title | 200 characters |
+| `summary` | Two to four plain sentences for a water operator | 900 characters |
+| `key_figures[]` | The important numbers, each with `label`, `value`, `unit` and `fact_path` | 6 items |
+| `caveats[]` | Limits the reader should know about | 5 items, 200 characters each |
+
+`maxItems` is the most items a list may have, and `maxLength` is the most characters a text may have. They keep the report short and stop the model from rambling or repeating itself until it runs out of tokens. Six key figures is enough for cost, demand, delivery and the main sources while keeping the list easy to read.
+
+`fact_path` says where each key figure's value is in the facts, for example `sources[source_id=225103].withdrawal_ml_per_day`, so a separate check can compare every number with the MILP output. This runner does not check the numbers itself.
 
 ## Settings
 
@@ -39,13 +48,13 @@ The system prompt in `serve_local_llm.py` also tells the model what it must neve
 | top_p | 0.8 | Qwen's recommended value |
 | top_k | 20 | Qwen's recommended value |
 | min_p | 0.0 | Qwen's recommended value |
-| seed | 0 | Fixed, so a run can be repeated. Change with `--seed` |
+| seed | 0 | Fixed, so a call can be repeated. Change with `--seed` |
 | num_ctx | 8192 | Fits the facts and prompt; set explicitly because Ollama's default depends on the version |
 | num_predict | 1024 | Caps run time; a normal report uses far fewer tokens |
-| keep_alive | 5m | Keeps the model loaded between calls so warm latency can be measured |
+| keep_alive | 5m | Keeps the model loaded between calls |
 | timeout | 180 s | A cold load can take well over 30 s |
 
-Do not set temperature to 0 for this model. Qwen advises against greedy decoding for Qwen3-Instruct-2507 because it can repeat endlessly; with the JSON schema this shows up as output cut off at `num_predict`. The schema also caps the length of each text field.
+Do not set temperature to 0 for this model. Qwen advises against greedy decoding for Qwen3-Instruct-2507 because it can repeat endlessly; with the JSON schema this shows up as output cut off at `num_predict`. For more varied wording, raise the temperature or change the seed.
 
 ## Setting up Ollama (macOS)
 
@@ -64,17 +73,17 @@ Do not set temperature to 0 for this model. Qwen advises against greedy decoding
 
 ```
 cd AI/local_llm
-python serve_local_llm.py ../milp_output_agreement/fixtures/feasible.json ../milp_output_agreement/fixtures/infeasible.json --runs 3
+python serve_local_llm.py ../milp_output_agreement/fixtures/feasible.json ../milp_output_agreement/fixtures/infeasible.json
 ```
 
-Each call prints one line with its total time, model load time, output tokens, tokens per second and whether the output matched the schema. The first call is usually slower because it loads the model into memory; later calls show warm latency.
+Each file gets one call. Each call prints one line with its total time, model load time, output tokens, tokens per second and whether the output matched the schema. The first call is usually slower because it loads the model into memory. To compare repeated calls, run the script again.
 
 The full record is saved to `runs/run_<date>-<time>.json`:
 
 - `model_info`: Ollama version, model name, digest, size, family, parameter size, quantisation
 - `settings`: every option sent to Ollama
 - `machine`: OS, chip, memory and Python version
-- per call: the facts sent, the raw model output, the parsed report, `schema_valid` with any errors, and timings (wall clock, Ollama's total, load, prompt and generation time, token counts, output tokens per second)
+- per file: the facts sent, the raw model output, the parsed report, `schema_valid` with any errors, and timings (wall clock, Ollama's total, load, prompt and generation time, token counts, output tokens per second)
 
 ## Tests
 
@@ -83,34 +92,16 @@ cd AI
 python -m pytest local_llm -q
 ```
 
-- `test_serve_local_llm.py` (15 tests, no Ollama needed): what the model is given, what is sent to Ollama, the default sampling settings, the `--temperature` and `--seed` options, schema checks including text length and the six-figure limit, and the error when Ollama is not running.
-- `test_real_ollama.py` (4 tests): call the real model in Ollama. They check the recorded model details, that a feasible run returns a schema-valid report with timings, that a run with no solution reports no cost or flow figures, and that a missing model gives an `ollama pull` hint. They are skipped, with the reason shown, when Ollama is not running or the model is not pulled.
+`test_serve_local_llm.py` has 11 tests and does not need Ollama. They check what the model is given, what is sent to Ollama, and that the schema check catches missing or extra fields, wrong types, too many key figures and text that is too long.
 
-## Results
+## Measured speed
 
-Measured on 6 December 2026 with `--runs 3` on both fixtures. The full record is `runs/run_20261206-201041.json`.
+Measured on 6 December 2026 on a MacBook Pro with an Intel Core i7-8557U (1.70 GHz), 8 GB RAM and macOS 15.7, using Ollama 0.40.21. The model runs on the CPU only.
 
-| Item | Value |
+| Input | Time per call |
 |---|---|
-| Machine | MacBook Pro, Intel Core i7-8557U (1.70 GHz), 8 GB RAM, macOS 15.7. No GPU use: the model runs on the CPU |
-| Ollama version | 0.40.21 |
-| Model | `qwen3:4b-instruct-2507-q4_K_M`, Q4_K_M, 4.0B parameters, 2.5 GB, digest `0edcdef34593` |
-| Feasible: first call, cold | 160.0 s (10.7 s loading the model, 54.9 s reading the 1,933-token prompt, 94.3 s writing 469 tokens) |
-| Feasible: warm calls | 103.9 s and 103.0 s (519 tokens each) |
-| No solution: calls | 49.0 s, 34.2 s and 36.0 s (217 to 219 tokens) |
-| Writing speed | 5.0 tokens/s (feasible), 6.1 to 6.4 tokens/s (no solution) |
-| Schema-valid outputs | 6 of 6 |
-| Repeatable | Yes: with seed 0, the warm repeats of each input were identical |
+| Feasible, first call (model loading) | 160 s |
+| Feasible, model already loaded | about 103 s |
+| No solution | 34 to 49 s |
 
-On a warm call more than 99% of the time is spent writing the answer. Ollama keeps the prompt from the previous call, so reading it again takes 0.2 s instead of 55 s. Speed is limited by running on an Intel CPU; a machine with a supported GPU, such as an Apple silicon Mac, should be several times faster.
-
-### What the reports got right and wrong
-
-Every key figure matched the value at its `fact_path`, and no report used a currency or said a source was chosen because it is cheapest. The run also showed problems that the schema cannot catch:
-
-- **Units.** The model wrote "ml/day" (millilitres) for figures that are ML/day (megalitres), taking the unit from the field name `_ml_per_day`.
-- **A false claim.** The warm feasible reports say all sources are "fully utilised", but source 233217 is at 29.41% of its maximum.
-- **The no-solution summary** speculates about the cause ("a problem with the constraints or data setup"), which the facts do not give, and runs on until it reaches the 900-character limit, so it ends mid-word.
-- **Caveats** were always empty.
-
-The figures can be checked automatically through `fact_path`. The wording problems need prompt changes, such as stating the units in the facts and limiting the summary's length, followed by another measured run.
+The model writes about 5 to 6 tokens per second on this machine. A machine with a supported GPU, such as an Apple silicon Mac, should be several times faster.

@@ -16,10 +16,9 @@ carries a fact_path so a separate check can compare it with the facts.
 
 Usage (from AI/local_llm):
     python serve_local_llm.py ../milp_output_agreement/fixtures/feasible.json
-    python serve_local_llm.py ../milp_output_agreement/fixtures/*.json --runs 3
-    python serve_local_llm.py ../milp_output_agreement/fixtures/feasible.json --temperature 0.7 --seed 42
+    python serve_local_llm.py ../milp_output_agreement/fixtures/feasible.json ../milp_output_agreement/fixtures/infeasible.json
 
-Standard library only.
+Each file gets one call. To compare repeated calls, run the script again.
 """
 
 from __future__ import annotations
@@ -44,7 +43,7 @@ sys.path.insert(0, str(AGREEMENT_DIR))
 from presentation_gate import gate_mode, is_presentable, load_rules  # noqa: E402
 
 SCHEMA_PATH = HERE / "report_schema.json"
-PROMPT_VERSION = "aquablend-local-report-v0.1"
+PROMPT_VERSION = "aquablend-local-report-v0.2"
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "base_url": "http://localhost:11434",
@@ -78,8 +77,12 @@ You are given FACTS as JSON. Rules:
 5. Never say a source was chosen because it is cheapest, and never give any other reason for a choice unless a binding_constraints_summary sentence states it.
 6. Never mention chemical dosing, treatment-chemical or contaminant-removal costs.
 7. blend_ratio_percent is already a percentage. Write it with a % sign.
-8. In key_figures, fact_path must say where the value is, for example summary.costs.total_cost or sources[source_id=225103].withdrawal_ml_per_day. Use at most six key figures; use none in NO_SOLUTION or INVALID_OUTPUT mode unless it is total demand.
-9. caveats: list only limits that apply to these facts, in plain words. It may be empty.
+8. Units: every field ending in _ml_per_day is in megalitres per day. Always write the unit as "ML/day", with a capital M and L. Never write "ml/day" or "mL/day". Fields ending in _percent are percentages.
+9. Describe each source, plant and link from its own figures. Only call something fully used or at capacity if its utilisation_percent is 100 or a binding_constraints_summary sentence says so. Never say "all sources" are at capacity unless every one of them is at 100.
+10. Do not explain why a result happened unless a fact states the reason. In NO_SOLUTION mode, do not guess why no solution was found: the facts do not say.
+11. Keep the headline to one sentence and the summary to two to four short sentences.
+12. In key_figures, fact_path must say where the value is, for example summary.costs.total_cost or sources[source_id=225103].withdrawal_ml_per_day. Use at most six key figures; use none in NO_SOLUTION or INVALID_OUTPUT mode unless it is total demand.
+13. caveats: list the limits that apply to these facts, in plain words. In VALID mode, include that costs have no currency, and, if you mention quality figures, that they describe water before treatment. In NO_SOLUTION mode, include that the output does not say why no solution was found.
 Answer with JSON only."""
 
 
@@ -319,7 +322,7 @@ def machine_info() -> dict:
     return info
 
 
-def run(output_paths: list[str], runs: int, settings: dict, out_dir: Path) -> Path:
+def run(output_paths: list[str], settings: dict, out_dir: Path) -> Path:
     model_info = describe_model(settings)
     record: dict[str, Any] = {
         "run_type": "AquaBlend local LLM report",
@@ -333,18 +336,14 @@ def run(output_paths: list[str], runs: int, settings: dict, out_dir: Path) -> Pa
     for path in output_paths:
         output = json.loads(Path(path).read_text(encoding="utf-8"))
         facts = build_facts(output)
-        case = {"input": Path(path).name, "mode": facts["mode"], "facts": facts, "calls": []}
-        for i in range(runs):
-            call = generate_report(facts, settings)
-            call["call"] = i + 1
-            case["calls"].append(call)
-            t = call["timings"]
-            print(
-                f"{case['input']} call {i + 1}: {t['wall_clock_ms'] / 1000:.2f}s total, "
-                f"load {t['load_ms']} ms, {t['output_tokens']} tokens at "
-                f"{t['output_tokens_per_second']} tok/s, schema_valid={call['schema_valid']}"
-            )
-        record["cases"].append(case)
+        call = generate_report(facts, settings)
+        record["cases"].append({"input": Path(path).name, "mode": facts["mode"], "facts": facts, **call})
+        t = call["timings"]
+        print(
+            f"{Path(path).name}: {t['wall_clock_ms'] / 1000:.2f}s total, "
+            f"load {t['load_ms']} ms, {t['output_tokens']} tokens at "
+            f"{t['output_tokens_per_second']} tok/s, schema_valid={call['schema_valid']}"
+        )
 
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -356,13 +355,12 @@ def run(output_paths: list[str], runs: int, settings: dict, out_dir: Path) -> Pa
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("outputs", nargs="+", help="MILP output JSON file(s)")
-    parser.add_argument("--runs", type=int, default=3, help="calls per file (first is usually a cold load)")
     parser.add_argument("--model", default=DEFAULT_SETTINGS["model"])
     parser.add_argument("--base-url", default=DEFAULT_SETTINGS["base_url"])
     parser.add_argument("--out-dir", default=str(HERE / "runs"))
     parser.add_argument(
         "--temperature", type=float, default=DEFAULT_SETTINGS["options"]["temperature"],
-        help="0 gives the same answer every time; higher values give more varied wording",
+        help="higher values give more varied wording; do not use 0 with this model",
     )
     parser.add_argument("--seed", type=int, default=DEFAULT_SETTINGS["options"]["seed"])
     args = parser.parse_args(argv)
@@ -371,7 +369,7 @@ def main(argv: list[str] | None = None) -> int:
     settings.update(model=args.model, base_url=args.base_url)
     settings["options"].update(temperature=args.temperature, seed=args.seed)
     try:
-        path = run(args.outputs, args.runs, settings, Path(args.out_dir))
+        path = run(args.outputs, settings, Path(args.out_dir))
     except OllamaError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1

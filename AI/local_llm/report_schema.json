@@ -1,36 +1,40 @@
 {
+  "description": "The shape of the report the model must return. It is passed to Ollama's format field, which forces the output to match it, and the runner checks the result against it again.",
   "type": "object",
   "properties": {
     "headline": {
       "type": "string",
-      "description": "One sentence stating the result of the run.",
+      "description": "One sentence stating the result of the run. Shown first, like a title.",
       "maxLength": 200
     },
     "summary": {
       "type": "string",
-      "description": "Two to four plain-language sentences for a water operator.",
+      "description": "Two to four plain-language sentences for a water operator. maxLength stops long, rambling text.",
       "maxLength": 900
     },
     "key_figures": {
       "type": "array",
-      "description": "Up to six figures copied exactly from the facts.",
+      "description": "Up to six important figures copied exactly from the facts, shown as a short list next to the summary. Six is enough for cost, demand, delivery and the main sources, and keeps the list short and the answer quick to generate.",
       "items": {
         "type": "object",
         "properties": {
           "label": {
             "type": "string",
-            "maxLength": 60
+            "maxLength": 60,
+            "description": "Short name of the figure, e.g. Total cost."
           },
           "value": {
-            "type": "number"
+            "type": "number",
+            "description": "The number, copied exactly from the facts."
           },
           "unit": {
             "type": "string",
-            "maxLength": 30
+            "maxLength": 30,
+            "description": "The unit, e.g. ML/day, % or cost units. No currency."
           },
           "fact_path": {
             "type": "string",
-            "description": "Where the value is in the facts, e.g. summary.costs.total_cost or sources[source_id=225103].withdrawal_ml_per_day",
+            "description": "Where the value is in the facts, e.g. summary.costs.total_cost or sources[source_id=225103].withdrawal_ml_per_day. Lets a separate check compare the value with the MILP output.",
             "maxLength": 120
           }
         },
@@ -46,7 +50,7 @@
     },
     "caveats": {
       "type": "array",
-      "description": "Limits the reader should know about, taken from the rules. May be empty.",
+      "description": "Up to five limits the reader should know about, such as costs having no currency.",
       "items": {
         "type": "string",
         "maxLength": 200

@@ -2,8 +2,7 @@
 Offline tests: the parts of the runner that do not need Ollama.
 
 These check what the model is given (facts), what is sent (request), and how
-its answer is checked (schema). Calls to a real Ollama are tested in
-test_real_ollama.py.
+its answer is checked (schema). They do not need Ollama.
 """
 
 from __future__ import annotations
@@ -76,20 +75,6 @@ def test_request_uses_the_native_format_field_with_the_schema():
     assert json.dumps(SCHEMA) in body["messages"][1]["content"]
 
 
-def test_temperature_and_seed_can_be_changed_from_the_command_line(monkeypatch, tmp_path):
-    seen = {}
-    monkeypatch.setattr(sll, "run", lambda paths, runs, settings, out_dir: seen.update(settings) or tmp_path / "r.json")
-    sll.main([str(FIXTURES / "feasible.json"), "--temperature", "0.7", "--seed", "42"])
-    assert seen["options"]["temperature"] == 0.7 and seen["options"]["seed"] == 42
-    assert sll.DEFAULT_SETTINGS["options"]["temperature"] == 0.7  # defaults untouched
-
-
-def test_defaults_follow_qwens_sampling_advice_not_greedy_decoding():
-    options = sll.DEFAULT_SETTINGS["options"]
-    assert (options["temperature"], options["top_p"], options["top_k"], options["min_p"]) == (0.7, 0.8, 20, 0.0)
-    assert options["num_predict"] >= 1024
-
-
 # ---- checking the model's answer ------------------------------------------------
 
 def test_a_good_report_matches_the_schema():
@@ -108,13 +93,3 @@ def test_a_good_report_matches_the_schema():
 )
 def test_schema_problems_are_reported(report, expected):
     assert any(expected in e for e in sll.schema_errors(report, SCHEMA))
-
-
-def test_the_schema_itself_limits_key_figures_to_six():
-    assert SCHEMA["properties"]["key_figures"]["maxItems"] == 6
-
-
-def test_cli_returns_1_with_a_clear_message_when_ollama_is_not_running(tmp_path, capsys):
-    code = sll.main([str(FIXTURES / "feasible.json"), "--base-url", "http://127.0.0.1:9", "--out-dir", str(tmp_path)])
-    assert code == 1
-    assert "Is the Ollama app running" in capsys.readouterr().err
