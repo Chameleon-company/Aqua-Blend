@@ -25,3 +25,5 @@ env/
 .env
 .env.*
 !.env.example
+# Generated regression test report
+milp-test-results.xml
