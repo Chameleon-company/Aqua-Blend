@@ -301,7 +301,7 @@ parameters = preprocess_scenario(scenario)
 
 There is no `treatment` dictionary: plant-level removal processes and inlet limits are carried by `PlantInput` ([§5](#5-plantinput)).
 
-`is_ready=True` means the loader found no blocking issue under the current policy, so the scenario can be passed to preprocessing.
+`is_ready=True` means the loader found no blocking issue under the current policy, so the scenario can be passed to preprocessing. This does not mean the model completes solving this scenario, i.e. neither feasibility nor optimal solution are concluded.
 
 ---
 
@@ -311,7 +311,7 @@ Adding a new parameter needs no change to the contract classes:
 
 1. Add its definition to `quality_limits["parameters"]`, including `source_field` (and optionally `estimated_field` and `provenance_field`); see [`json_contracts/model_input_specification.md` §3.7](../json_contracts/model_input_specification.md#37-quality_limits--p-in-mathcalp).
 2. Make sure the database view or inline source rows provide a value under that field for every usable source.
-3. Use the `identity` transform, or add a new transform if the parameter does not blend linearly (the loader, preprocessing and postprocessing each list the supported transforms).
+3. Use the `identity` transform, or add a new transform if the parameter does not blend linearly (the loader, preprocessing and postprocessing each list the supported transforms). Note here, either blending linearly or transformations must be mathematically appropriate and consistent with the current formulation.
 4. Add focused tests for the transformation and feasibility.
 
 No new `SourceInput` field, constructor change, unrelated model change or duplicate unit-bearing attribute should be needed.
