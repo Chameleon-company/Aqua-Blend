@@ -61,7 +61,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "num_predict": 1024,
     },
     "keep_alive": "5m",
-    "timeout_seconds": 180,
+    # A first call on a CPU-only laptop can take over three minutes (model load,
+    # prompt reading and generation), so the wait is generous.
+    "timeout_seconds": 600,
 }
 
 SYSTEM_PROMPT = """You write short reports about one run of the AquaBlend water-blending optimisation model.
@@ -163,6 +165,11 @@ def _request(base_url: str, path: str, payload: dict | None, timeout: float) -> 
         body = exc.read().decode("utf-8", "replace")[:300]
         raise OllamaError(f"{path} returned HTTP {exc.code}: {body}") from exc
     except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+        if isinstance(exc, TimeoutError) or isinstance(getattr(exc, "reason", None), TimeoutError):
+            raise OllamaError(
+                f"Ollama did not answer {path} within {timeout:.0f} s. It is running but "
+                "slow; a first call on a CPU can take several minutes."
+            ) from exc
         raise OllamaError(
             f"Could not reach Ollama at {base_url} ({exc}). "
             "Is the Ollama app running? Try `ollama list` in Terminal."

@@ -52,7 +52,7 @@ The system prompt in `serve_local_llm.py` sets the rules for the wording:
 | num_ctx | 8192 | Fits the facts and prompt; set explicitly because Ollama's default depends on the version |
 | num_predict | 1024 | Caps run time; a normal report uses far fewer tokens |
 | keep_alive | 5m | Keeps the model loaded between calls |
-| timeout | 180 s | A cold load can take well over 30 s |
+| timeout | 600 s | A first call on a CPU-only laptop can take over three minutes |
 
 Do not set temperature to 0 for this model. Qwen advises against greedy decoding for Qwen3-Instruct-2507 because it can repeat endlessly; with the JSON schema this shows up as output cut off at `num_predict`. For more varied wording, raise the temperature or change the seed.
 
