@@ -1,6 +1,6 @@
 {
   "template_version": "0.1",
-  "about": "The only hard-coded explanation template for AquaBlend (backlog Task 38). Placeholders in {braces} are filled by fill_template.py from the MILP output (only fields the Task 45 agreement allows) and the scenario input. Change wording here, not in the script.",
+  "about": "The only hard-coded explanation template for AquaBlend. Placeholders in {braces} are filled by fill_template.py from the MILP output (only fields the MILP output agreement allows) and the scenario input. Change wording here, not in the script.",
 
   "solver_status_labels": {
     "optimal": "optimal",
@@ -62,9 +62,8 @@
     "no_figures": "No costs, flows or water-quality figures are shown, because without a valid solution they do not describe a real plan.",
     "excluded_heading": "Sources excluded before solving",
     "excluded_item": "{name} ({source_id})",
-    "caveats": [
-      "The model output does not say which constraint made the scenario impossible to solve."
-    ]
+    "caveat_infeasible": "The model output does not say which constraint could not be met.",
+    "caveat_not_proven": "The solver did not prove that the scenario has no solution. It may have stopped early, for example at its time limit, so a valid blend may still exist."
   },
 
   "INVALID_OUTPUT": {

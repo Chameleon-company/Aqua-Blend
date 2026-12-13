@@ -1,4 +1,4 @@
-"""Tests for Task 38, using the real MILP fixtures from Task 45 and the base scenario."""
+"""Tests for fill_template.py, using the real MILP output fixtures and the base scenario."""
 
 from __future__ import annotations
 
@@ -114,6 +114,16 @@ def test_no_solution_shows_no_zero_filled_figures():
     assert not re.search(r"(?<![\d,.])0 ML/day", text)  # zero-filled flows
 
 
+def test_no_solution_caveat_does_not_call_a_stopped_run_impossible():
+    assert "which constraint could not be met" in text_for(INFEASIBLE)
+    output = copy.deepcopy(INFEASIBLE)
+    output["solver"]["status"] = "time_limit"
+    text = text_for(output)
+    assert "stopped at its time limit" in text
+    assert "did not prove that the scenario has no solution" in text
+    assert "could not be met" not in text
+
+
 def test_no_solution_lists_sources_excluded_before_solving():
     output = copy.deepcopy(INFEASIBLE)
     output["sources"][0].update(selection_status="EXCLUDED", model_included=False)
@@ -158,7 +168,7 @@ def test_scenario_must_match_the_output():
 # ---- structured version ----------------------------------------------------------
 
 @pytest.mark.parametrize("output", [FEASIBLE, INFEASIBLE], ids=["feasible", "infeasible"])
-def test_json_report_has_the_task_46_fields_and_traceable_figures(output):
+def test_json_report_has_the_llm_report_fields_and_traceable_figures(output):
     report = ft.to_report(ft.build_explanation(SCENARIO, output))
     assert set(report) == {"headline", "summary", "key_figures", "caveats"}
     for figure in report["key_figures"]:

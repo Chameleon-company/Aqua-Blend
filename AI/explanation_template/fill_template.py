@@ -1,14 +1,12 @@
 """
-Task 38: hard-coded explanation template fallback.
-
 Fills the placeholders in explanation_template.json with figures from one
 scenario input (MILP/config/scenarios format) and its MILP output
 (raw_output_json). This is the only hard-coded explanation template; it is the
 fallback when an LLM explanation is not available or fails validation.
 
 Rules:
-- The gate mode from the Task 45 agreement decides which template is used
-  (VALID, NO_SOLUTION or INVALID_OUTPUT).
+- The gate mode from the MILP output agreement (AI/milp_output_agreement)
+  decides which template is used: VALID, NO_SOLUTION or INVALID_OUTPUT.
 - Every figure taken from the MILP output is read through is_presentable(), so
   a field the agreement does not allow can never reach the text. If the
   template asks for one, filling fails with an error instead.
@@ -21,7 +19,6 @@ Usage (from AI/explanation_template):
         --output ../milp_output_agreement/fixtures/feasible.json
     add --json for the structured version (headline, summary, key_figures, caveats)
 
-Standard library only.
 """
 
 from __future__ import annotations
@@ -74,7 +71,7 @@ class OutputReader:
         value = container.get(key) if isinstance(container, dict) else None
         if not is_presentable(rule_path, value, self.mode, record, self.rules):
             raise TemplateError(
-                f"The template asked for '{rule_path}', which the Task 45 agreement "
+                f"The template asked for '{rule_path}', which the MILP output agreement "
                 f"does not allow in {self.mode} mode."
             )
         return value
@@ -320,8 +317,12 @@ def _no_solution(t: dict, out: OutputReader, scn: ScenarioReader, common: dict) 
         sections.append((t["excluded_heading"], excluded))
     key_figures = [{"label": "Total demand", "value": out.get("summary.total_demand_ml_per_day"),
                     "unit": "ML/day", "fact_path": "summary.total_demand_ml_per_day"}]
+    # Only an "infeasible" result means no blend exists. Any other result (time
+    # limit, error, unknown) means the solver stopped without proving it.
+    proven = str(out.get("solver.status") or "").lower() == "infeasible"
+    caveats = [t["caveat_infeasible"] if proven else t["caveat_not_proven"]]
     return {"title": fill(t["title"], **common), "headline": fill(t["headline"], **common),
-            "sections": sections, "key_figures": key_figures, "caveats": list(t["caveats"])}
+            "sections": sections, "key_figures": key_figures, "caveats": caveats}
 
 
 def _invalid(t: dict, common: dict) -> dict:
@@ -352,7 +353,7 @@ def to_markdown(explanation: dict[str, Any]) -> str:
 
 
 def to_report(explanation: dict[str, Any]) -> dict[str, Any]:
-    """Same top-level fields as the Task 46 LLM report, so the app can show either."""
+    """Same top-level fields as the local LLM report, so the app can show either."""
     body = to_markdown({**explanation, "title": "", "headline": "", "caveats": []})
     return {
         "headline": explanation["headline"],
@@ -363,7 +364,7 @@ def to_report(explanation: dict[str, Any]) -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Fill the AquaBlend explanation template (Task 38).")
+    parser = argparse.ArgumentParser(description="Fill the AquaBlend explanation template.")
     parser.add_argument("--scenario", required=True, help="scenario input JSON (MILP/config/scenarios format)")
     parser.add_argument("--output", required=True, help="MILP output JSON (raw_output_json)")
     parser.add_argument("--json", action="store_true", help="print headline/summary/key_figures/caveats JSON")
