@@ -1,9 +1,11 @@
 from pathlib import Path
+from typing import cast
 import sys
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
+import matplotlib.ticker as mticker
 
 # Load historical Melbourne Water data
 ROOT = Path(__file__).resolve().parent
@@ -41,6 +43,7 @@ assert (
 
 # Training period for exploratory data analysis
 t = y.loc["2010":"2017"]
+training_dates = cast(pd.DatetimeIndex, t.index)
 
 # Descriptive statistics of daily bulk supplied water volume
 values = y.to_numpy(dtype=float)
@@ -131,7 +134,7 @@ def finish(fig, ax, file):
     plt.close(fig)
 
 
-# Figure 1: Historical Daily Water Supply
+# Figure: Historical Daily Water Supply
 
 fig, ax = plt.subplots(figsize=(9, 3.4))
 
@@ -144,14 +147,14 @@ ax.plot(
 )
 
 ax.axvline(
-    pd.Timestamp("2018-01-01"),
+    float(mdates.date2num(pd.Timestamp("2018-01-01"))),
     ls="--",
     lw=1,
     label="Period boundary"
 )
 
 ax.axvline(
-    pd.Timestamp("2019-01-01"),
+    float(mdates.date2num(pd.Timestamp("2019-01-01"))),
     ls="--",
     lw=1
 )
@@ -162,8 +165,8 @@ ax.set_xlabel("Reporting date")
 ax.set_ylim(650, 2160)
 
 ax.set_xlim(
-    pd.Timestamp("2010-01-01"),
-    pd.Timestamp("2019-12-31")
+    float(mdates.date2num(pd.Timestamp("2010-01-01"))),
+    float(mdates.date2num(pd.Timestamp("2019-12-31")))
 )
 
 for date, label in [
@@ -172,7 +175,7 @@ for date, label in [
     ("2019-07-01", "Evaluation")
 ]:
     ax.text(
-        pd.Timestamp(date),
+        float(mdates.date2num(pd.Timestamp(date))),
         2070,
         label,
         ha="center",
@@ -185,13 +188,13 @@ ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
 finish(fig, ax, "historical_supply.png")
 
 
-# Figure 2: Monthly Seasonality
+# Figure: Monthly Seasonality
 
 fig, ax = plt.subplots(figsize=(8, 3.2))
 
-m = t.groupby(t.index.month).mean()
+m = t.groupby(training_dates.month).mean()
 
-ax.bar(np.arange(1, 13), m.values, color="#C47B32")
+ax.bar(np.arange(1, 13), m.to_numpy(dtype=float), color="#C47B32")
 
 ax.set_xticks(
     np.arange(1, 13),
@@ -209,13 +212,13 @@ ax.set_ylim(0, 1400)
 finish(fig, ax, "monthly_seasonality.png")
 
 
-# Figure 3: Weekly Seasonality
+# Figure: Weekly Seasonality
 
 fig, ax = plt.subplots(figsize=(8, 3.2))
 
-w = t.groupby(t.index.day_of_week).mean()
+w = t.groupby(training_dates.day_of_week).mean()
 
-ax.bar(np.arange(7), w.values, color="#8CCDC9")
+ax.bar(np.arange(7), w.to_numpy(dtype=float), color="#8CCDC9")
 
 ax.set_xticks(
     np.arange(7),
@@ -229,7 +232,7 @@ ax.set_ylim(0, 1250)
 finish(fig, ax, "weekday_seasonality.png")
 
 
-# Figure 4: Autocorrelation Function (ACF)
+# Figure: Autocorrelation Function (ACF)
 
 fig, ax = plt.subplots(figsize=(8, 3.2))
 
@@ -258,3 +261,59 @@ ax.set_xlabel("Lag (days)")
 ax.set_ylabel("Sample autocorrelation")
 
 finish(fig, ax, "training_acf.png")
+
+# Figure: Distribution of Daily Bulk Supplied-Water Volume
+
+bin_edges = np.arange(750.0, 2000.0 + 50.0, 50.0)
+histogram_counts, checked_edges = np.histogram(values, bins=bin_edges)
+if int(histogram_counts.sum()) != len(values):
+    raise ValueError("The histogram must include every observed reporting day.")
+
+plt.rcParams.update({
+    "savefig.dpi": 300,
+    "pdf.fonttype": 42,
+    "ps.fonttype": 42,
+})
+fig, ax = plt.subplots(figsize=(8.4, 4.2))
+drawn_counts, drawn_edges, _ = ax.hist(
+    values,
+    bins=bin_edges.tolist(),
+    color="#356859",
+    edgecolor="white",
+    linewidth=0.7,
+    zorder=3,
+)
+if not np.array_equal(drawn_counts, histogram_counts):
+    raise AssertionError("Rendered histogram counts do not match the exported bins.")
+
+mean_volume = float(np.mean(values))
+median_volume = float(np.median(values))
+ax.axvline(
+    mean_volume, color="#334E68", linestyle="--", linewidth=1.4,
+    label=f"Mean: {mean_volume:,.2f} ML", zorder=4,
+)
+ax.axvline(
+    median_volume, color="#C47B32", linestyle=":", linewidth=1.7,
+    label=f"Median: {median_volume:,.2f} ML", zorder=4,
+)
+ax.set_title(
+    "Distribution of daily bulk supplied-water volume",
+    fontsize=12, fontweight="bold", pad=30,
+)
+ax.text(
+    0.5, 1.025,
+    f"Melbourne Water, 2010-2019 (n = {len(values):,}; bin width = 50 ML)",
+    ha="center", va="bottom", transform=ax.transAxes, fontsize=9.5,
+    color="#444444",
+)
+ax.set_xlabel("Daily bulk supplied-water volume (ML)")
+ax.set_ylabel("Number of reporting days")
+ax.set_xlim(bin_edges[0], bin_edges[-1])
+ax.set_ylim(0, 600)
+ax.set_xticks(np.arange(800, 2001, 200))
+ax.xaxis.set_major_formatter(mticker.StrMethodFormatter("{x:,.0f}"))
+ax.yaxis.set_major_locator(mticker.MultipleLocator(100))
+ax.set_axisbelow(True)
+ax.grid(axis="y", alpha=0.22)
+ax.legend(loc="upper right", frameon=False, fontsize=10)
+finish(fig, ax, "bulk_supply_histogram.png")

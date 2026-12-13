@@ -1,0 +1,151 @@
+{
+  "scenario_id": "forecast_aggregate_demo",
+  "scenario_name": "Ha OLS aggregate demonstration",
+  "status": "test",
+  "description": "Explicit synthetic three-source, one-plant, one-aggregate-zone scenario. This is not a calibrated Melbourne Water operating network.",
+  "data_source": {
+    "type": "inline",
+    "allow_estimated_values": true,
+    "source_rows": [
+      {
+        "source_id": "source_A",
+        "source_name": "Illustrative source A",
+        "source_type": "synthetic_demonstration",
+        "minimum_withdrawal_ml_per_day": 100.0,
+        "max_available_ml_per_day": 1200.0,
+        "cost_per_ml": 1.1,
+        "representative_ph": 7.2,
+        "representative_alkalinity_mg_l_caco3": 50.0,
+        "representative_turbidity_ntu": 1.0,
+        "minimum_withdrawal_is_estimated": true,
+        "max_available_is_estimated": true,
+        "cost_is_estimated": true,
+        "alkalinity_is_estimated": true,
+        "model_ready": true
+      },
+      {
+        "source_id": "source_B",
+        "source_name": "Illustrative source B",
+        "source_type": "synthetic_demonstration",
+        "minimum_withdrawal_ml_per_day": 50.0,
+        "max_available_ml_per_day": 800.0,
+        "cost_per_ml": 1.3,
+        "representative_ph": 7.6,
+        "representative_alkalinity_mg_l_caco3": 70.0,
+        "representative_turbidity_ntu": 2.0,
+        "minimum_withdrawal_is_estimated": true,
+        "max_available_is_estimated": true,
+        "cost_is_estimated": true,
+        "alkalinity_is_estimated": true,
+        "model_ready": true
+      },
+      {
+        "source_id": "source_C",
+        "source_name": "Illustrative source C",
+        "source_type": "synthetic_demonstration",
+        "minimum_withdrawal_ml_per_day": 80.0,
+        "max_available_ml_per_day": 1000.0,
+        "cost_per_ml": 1.0,
+        "representative_ph": 7.0,
+        "representative_alkalinity_mg_l_caco3": 40.0,
+        "representative_turbidity_ntu": 3.0,
+        "minimum_withdrawal_is_estimated": true,
+        "max_available_is_estimated": true,
+        "cost_is_estimated": true,
+        "alkalinity_is_estimated": true,
+        "model_ready": true
+      }
+    ]
+  },
+  "sources": [
+    {
+      "source_id": "source_A",
+      "fixed_activation_cost": 40.0
+    },
+    {
+      "source_id": "source_B",
+      "fixed_activation_cost": 25.0
+    },
+    {
+      "source_id": "source_C",
+      "fixed_activation_cost": 55.0
+    }
+  ],
+  "network": {
+    "plants": [
+      {
+        "plant_id": "plant_1",
+        "name": "Illustrative treatment plant",
+        "minimum_processing_capacity_ml_per_day": 100.0,
+        "maximum_processing_capacity_ml_per_day": 3000.0,
+        "fixed_activation_cost": 250.0,
+        "treatment_cost_per_ml": 0.1
+      }
+    ],
+    "demand_zones": [
+      {
+        "zone_id": "aggregate_zone",
+        "name": "Illustrative aggregate zone",
+        "demand_ml_per_day": 1200.0
+      }
+    ],
+    "source_to_plant_links": [
+      {
+        "source_id": "source_A",
+        "plant_id": "plant_1",
+        "maximum_flow_ml_per_day": 1200.0
+      },
+      {
+        "source_id": "source_B",
+        "plant_id": "plant_1",
+        "maximum_flow_ml_per_day": 800.0
+      },
+      {
+        "source_id": "source_C",
+        "plant_id": "plant_1",
+        "maximum_flow_ml_per_day": 1000.0
+      }
+    ],
+    "plant_to_zone_links": [
+      {
+        "plant_id": "plant_1",
+        "zone_id": "aggregate_zone",
+        "maximum_flow_ml_per_day": 3000.0
+      }
+    ]
+  },
+  "quality_limits": {
+    "applies_to": "plant_outlet",
+    "parameters": {
+      "alkalinity": {
+        "unit": "mg/L CaCO3",
+        "min": 20.0,
+        "max": 200.0,
+        "source_field": "representative_alkalinity_mg_l_caco3",
+        "transform": "identity",
+        "id": "alkalinity",
+        "name": "Alkalinity"
+      },
+      "turbidity": {
+        "unit": "NTU",
+        "min": 0.5,
+        "max": 5.0,
+        "source_field": "representative_turbidity_ntu",
+        "transform": "identity",
+        "id": "turbidity",
+        "name": "Turbidity"
+      },
+      "ph": {
+        "unit": "pH",
+        "min": 6.5,
+        "max": 8.5,
+        "source_field": "representative_ph",
+        "transform": "ph_to_hydrogen_ion",
+        "model_name": "hydrogen_ion_concentration_nmol_l",
+        "model_unit": "nmol/L",
+        "id": "ph",
+        "name": "pH"
+      }
+    }
+  }
+}
