@@ -15,7 +15,7 @@
     colorlinks=true,
     linkcolor=black,
     citecolor=black,
-    urlcolor=blue
+    urlcolor=black
 ]{hyperref}
 
 \renewcommand{\arraystretch}{1.2}
@@ -27,13 +27,17 @@
 pdfauthor={Ha Nguyen}}
 
 \title{\textbf{AquaBlend - Mathematical Formulation for Water Demand Forecasting}}
-\author{Ha Nguyen}
+\author{Ha Nguyen\thanks{I would like to thank
+Associate Professor Julien Ugon for his valuable mathematical feedback,
+Bao Minh Tran for his detailed review and constructive comments,
+and Kate Suraev for testing the implementation and providing
+constructive feedback.}}
 \date{December 2026}
 
 
 \definecolor{RevisionBlue}{RGB}{0,70,190}
 \newif\ifshowrevisions
-\showrevisionstrue
+\showrevisionsfalse
 \newcommand{\revisioncolor}{\ifshowrevisions\color{RevisionBlue}\else\color{black}\fi}
 \DeclareRobustCommand{\revisiontext}[1]{\ifshowrevisions\textcolor{RevisionBlue}{#1}\else\textcolor{black}{#1}\fi}
 \pdfstringdefDisableCommands{\def\revisiontext#1{#1}}
@@ -366,20 +370,14 @@ as follows:}
 \end{equation}
 }
 
-\revisiontext{The objective function is the sum of squared
-residuals between the observed targets and the fitted
-regression values before non-negative clipping.
-If multiple OLS solutions exist, the solution with the
-smallest Euclidean norm of the slope coefficients
-associated with the standardised predictors is selected,
-as described in Section~\ref{sec:ols_derivation}.
-Non-negative clipping is applied after parameter estimation,
-and forecast accuracy is evaluated using the resulting
-non-negative forecasts.}
+\revisiontext{The objective function is the sum of squared residuals between the observed targets and the fitted regression values before non-negative clipping.
+If multiple OLS solutions exist, the solution with the smallest Euclidean norm of the slope coefficients
+associated with the standardised predictors is selected, as described in Section~\ref{sec:ols_derivation}.
+In the present feature configuration, retaining all seven weekday indicators alongside an intercept creates exact linear dependence in the design matrix, so the OLS
+coefficient solution is not unique.
+Non-negative clipping is applied after parameter estimation, and forecast accuracy is evaluated using the resulting non-negative forecasts.}
 
-\revisiontext{The forecasting models, feature standardisation
-and parameter estimation procedures are presented in
-Section~\ref{sec:models}.}
+\revisiontext{The forecasting models, feature standardisation and parameter estimation procedures are presented in Section~\ref{sec:models}.}
 
 Any data-dependent preprocessing parameters must be estimated using the same designated fitting data.
 Baseline forecasting methods that do not require parameter estimation are considered separately.
@@ -1887,7 +1885,7 @@ Section~\ref{sec:evaluation}.}
 \section{Limitations and MILP Integration}
 \label{sec:limitations}
 
-\subsection{Limitations}
+\subsection{Limitations and Future Extensions}
 
 The proposed forecasting framework is subject to
 the following limitations.
@@ -1920,13 +1918,10 @@ pattern between model refits.
 The selected model and Fourier order may perform
 differently in other periods or water supply systems.
 Multicollinearity may make regression coefficients
-sensitive to changes in the fitting data, even when
-the pseudoinverse is used.
+sensitive to changes in the fitting data, even when the pseudoinverse is used.
 More complex nonlinear relationships may require
 alternative forecasting models \cite{adamowski2012}.
-The current configuration does not include external
-predictors such as weather conditions, public holidays
-and water restrictions.}
+The current configuration does not include external predictors such as weather conditions, public holidays and water restrictions.}
 
 
 \paragraph{Forecast horizon and uncertainty.}
@@ -1937,12 +1932,32 @@ For longer forecast horizons, the proposed direct
 forecasting approach fits a separate model for each
 horizon using information available at the forecast
 origin.
-Appendix~\ref{app:ols_multihorizon} presents preliminary
-results for longer forecast horizons.
+Appendix~\ref{app:ols_multihorizon} presents preliminary results for longer forecast horizons.
 The current formulation provides point forecasts
 without explicitly quantifying forecast uncertainty.
-Future extensions may include prediction intervals
-and probabilistic forecasting methods.}
+Future extensions may include prediction intervals and probabilistic forecasting methods.}
+
+\revisiontext{\textbf{Regularisation.}
+Although we use OLS in the current formulation,
+Ridge ($L_2$) regularisation could be considered to improve coefficient stability, particularly when predictors are highly correlated.
+Lasso ($L_1$) and $L_0$-penalised regression could
+also be considered if a sparser model is preferred.
+However, $L_0$ regularisation introduces a non-convex
+optimisation problem.
+Given the relatively small number of predictors
+in the current model, regularisation may not be
+necessary. Its practical benefits should be assessed through chronological forecast evaluation.}
+
+\revisiontext{\textbf{Non-negative response modelling.}
+In the current formulation, we estimate the linear
+model by OLS and apply non-negative clipping afterwards.
+An alternative is to incorporate the non-negative
+output function directly into model fitting, for example
+by fitting $\max\{0,\theta_0+\bm{u}^{\top}\bm{\beta}\}$.
+This changes the fitting objective and may lead to
+a non-convex optimisation problem.
+Its forecasting performance and computational
+requirements would need to be evaluated separately.}
 
 \subsection{Integration with AquaBlend MILP}
 \label{sec:milp_integration}
