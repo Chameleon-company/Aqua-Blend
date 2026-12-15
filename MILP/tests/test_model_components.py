@@ -427,42 +427,42 @@ def test_removal_activation_is_shared_across_quality_parameters(
     """A process uses one activation binary even when it removes two qualities."""
     params = replace(
         parameters,
-        quality_parameter_ids=("turbidity", "alkalinity"),
+        quality_parameter_ids=("turbidity", "synthetic_parameter"),
         source_quality={
             **parameters.source_quality,
-            ("source_1", "alkalinity"): 2.0,
-            ("source_2", "alkalinity"): 2.0,
+            ("source_1", "synthetic_parameter"): 2.0,
+            ("source_2", "synthetic_parameter"): 2.0,
         },
-        quality_lower_bound={**parameters.quality_lower_bound, "alkalinity": 0.0},
-        quality_upper_bound={**parameters.quality_upper_bound, "alkalinity": 3.0},
-        quality_units={**parameters.quality_units, "alkalinity": "mg/L CaCO3"},
+        quality_lower_bound={**parameters.quality_lower_bound, "synthetic_parameter": 0.0},
+        quality_upper_bound={**parameters.quality_upper_bound, "synthetic_parameter": 3.0},
+        quality_units={**parameters.quality_units, "synthetic_parameter": "mg/L"},
         inlet_quality_lb={
             **parameters.inlet_quality_lb,
-            ("plant_1", "alkalinity"): 0.0,
+            ("plant_1", "synthetic_parameter"): 0.0,
         },
         inlet_quality_ub={
             **parameters.inlet_quality_ub,
-            ("plant_1", "alkalinity"): 4.0,
+            ("plant_1", "synthetic_parameter"): 4.0,
         },
         removal_process_order={
             **parameters.removal_process_order,
-            ("plant_1", "alkalinity"): ("filtration",),
+            ("plant_1", "synthetic_parameter"): ("filtration",),
         },
         removal_stage_index={
             **parameters.removal_stage_index,
-            ("plant_1", "filtration", "alkalinity"): 1,
+            ("plant_1", "filtration", "synthetic_parameter"): 1,
         },
         removal_stage_count={
             **parameters.removal_stage_count,
-            ("plant_1", "alkalinity"): 1,
+            ("plant_1", "synthetic_parameter"): 1,
         },
         removal_max_fraction={
             **parameters.removal_max_fraction,
-            ("plant_1", "filtration", "alkalinity"): 0.2,
+            ("plant_1", "filtration", "synthetic_parameter"): 0.2,
         },
         removal_unit_cost={
             **parameters.removal_unit_cost,
-            ("plant_1", "filtration", "alkalinity"): 0.1,
+            ("plant_1", "filtration", "synthetic_parameter"): 0.1,
         },
     )
     model = pyo.ConcreteModel()
@@ -471,8 +471,8 @@ def test_removal_activation_is_shared_across_quality_parameters(
 
     assert set(model.sigma) == {("plant_1", "sedimentation"), ("plant_1", "filtration")}
     assert ("plant_1", "filtration", "turbidity") in model.e
-    assert ("plant_1", "filtration", "alkalinity") in model.e
-    assert ("plant_1", "alkalinity", 1) in model.l
+    assert ("plant_1", "filtration", "synthetic_parameter") in model.e
+    assert ("plant_1", "synthetic_parameter", 1) in model.l
 
 
 def test_removal_fixed_and_variable_cost_terms(
