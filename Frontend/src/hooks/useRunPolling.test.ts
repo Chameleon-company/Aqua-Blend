@@ -33,6 +33,7 @@ vi.mock("@/utils/runResultAdapters", () => ({
 
 import { getRunAggregate } from "@/services/runApi";
 import { getDiagnostics } from "@/services/analysisApi";
+import { ServiceError } from "@/services/errorMapping";
 
 const mockedGetRunAggregate = vi.mocked(getRunAggregate);
 const mockedGetDiagnostics = vi.mocked(getDiagnostics);
@@ -248,18 +249,87 @@ describe("useRunPolling (Task 59: run status tracking)", () => {
     expect(result.current.resultsError).toBeDefined();
   });
 
-  it("stops polling and shows an error when the status request fails", async () => {
-    mockedGetRunAggregate.mockRejectedValue(new Error("Network error"));
+  it("retries after a temporary network failure and clears the error after recovery", async () => {
+    mockedGetRunAggregate
+      .mockRejectedValueOnce(new TypeError("Network error"))
+      .mockResolvedValueOnce(makeAggregate("milp_running"));
 
-    const { result } = renderHook(() => useRunPolling(RUN_ID));
+    const { result, unmount } = renderHook(() => useRunPolling(RUN_ID));
     await flushFirstPoll();
 
     expect(result.current.loading).toBe(false);
     expect(result.current.error).toBeDefined();
+    expect(mockedGetRunAggregate).toHaveBeenCalledTimes(1);
 
-    const callsAtError = mockedGetRunAggregate.mock.calls.length;
+    await advancePolls(1);
+
+    expect(mockedGetRunAggregate).toHaveBeenCalledTimes(2);
+    expect(result.current.run?.status).toBe("milp_running");
+    expect(result.current.error).toBeUndefined();
+
+    unmount();
+  });
+
+  it("continues polling after multiple consecutive failures and clears the error only after recovery", async () => {
+    mockedGetRunAggregate
+      .mockRejectedValueOnce(new TypeError("First network failure"))
+      .mockRejectedValueOnce(new TypeError("Second network failure"))
+      .mockResolvedValueOnce(makeAggregate("milp_running"));
+
+    const { result, unmount } = renderHook(() => useRunPolling(RUN_ID));
+    await flushFirstPoll();
+
+    expect(mockedGetRunAggregate).toHaveBeenCalledTimes(1);
+    expect(result.current.error).toBeDefined();
+
+    await advancePolls(1);
+    expect(mockedGetRunAggregate).toHaveBeenCalledTimes(2);
+    expect(result.current.error).toBeDefined();
+
+    await advancePolls(1);
+    expect(mockedGetRunAggregate).toHaveBeenCalledTimes(3);
+    expect(result.current.run?.status).toBe("milp_running");
+    expect(result.current.error).toBeUndefined();
+
+    unmount();
+  });
+
+  it("does not retry when the server returns a 404", async () => {
+    mockedGetRunAggregate.mockRejectedValue(
+      new ServiceError("NOT_FOUND", "Run not found", 404),
+    );
+
+    const { result, unmount } = renderHook(() => useRunPolling(RUN_ID));
+    await flushFirstPoll();
+
+    expect(result.current.error).toBeDefined();
+    expect(mockedGetRunAggregate).toHaveBeenCalledTimes(1);
+
     await advancePolls(5);
-    expect(mockedGetRunAggregate.mock.calls.length).toBe(callsAtError);
+    expect(mockedGetRunAggregate).toHaveBeenCalledTimes(1);
+
+    unmount();
+  });
+
+  it("retries when the server returns a 503", async () => {
+    mockedGetRunAggregate
+      .mockRejectedValueOnce(
+        new ServiceError("UNKNOWN_ERROR", "Service unavailable", 503),
+      )
+      .mockResolvedValueOnce(makeAggregate("milp_running"));
+
+    const { result, unmount } = renderHook(() => useRunPolling(RUN_ID));
+    await flushFirstPoll();
+
+    expect(result.current.error).toBeDefined();
+    expect(mockedGetRunAggregate).toHaveBeenCalledTimes(1);
+
+    await advancePolls(1);
+    expect(mockedGetRunAggregate).toHaveBeenCalledTimes(2);
+    expect(result.current.run?.status).toBe("milp_running");
+    expect(result.current.error).toBeUndefined();
+
+    unmount();
   });
 
   it("stops polling when the page is closed (component unmounts)", async () => {

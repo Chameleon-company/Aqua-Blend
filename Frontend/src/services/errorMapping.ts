@@ -3,11 +3,13 @@ import type { AppError, FrontendErrorCategory } from "@/types/errors";
 /** Thrown by service adapters (mock or real) with a known category attached. */
 export class ServiceError extends Error {
   category: FrontendErrorCategory;
+  status?: number;
 
-  constructor(category: FrontendErrorCategory, message: string) {
+  constructor(category: FrontendErrorCategory, message: string, status?: number) {
     super(message);
     this.name = "ServiceError";
     this.category = category;
+    this.status = status;
   }
 }
 
