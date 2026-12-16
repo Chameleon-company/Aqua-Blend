@@ -278,13 +278,16 @@ services:
         echo
         ls -la /opt/airflow/{logs,dags,plugins,config}
         echo
-        echo "Change ownership of files in /opt/airflow to ${AIRFLOW_UID:-50000}:0"
+        echo "Change ownership only of Airflow writable directories"
         echo
-        chown -R "${AIRFLOW_UID:-50000}:0" /opt/airflow/
-        echo
-        echo "Change ownership of files in shared volumes to ${AIRFLOW_UID:-50000}:0"
-        echo
-        chown -v -R "${AIRFLOW_UID:-50000}:0" /opt/airflow/{logs,dags,plugins,config}
+
+        mkdir -p /opt/airflow/project/airflow/data
+
+        chown -R "${AIRFLOW_UID:-50000}:0" \
+               /opt/airflow/logs \
+               /opt/airflow/config \
+               /opt/airflow/project/airflow/data
+
         echo
         echo "Files in shared volumes:"
         echo
