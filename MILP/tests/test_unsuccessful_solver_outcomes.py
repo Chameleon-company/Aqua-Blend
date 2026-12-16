@@ -25,7 +25,7 @@ def small_model():
     model.a = pyo.Var(["S1"], domain=pyo.NonNegativeReals)
     model.l = pyo.Var([0], domain=pyo.NonNegativeReals)
     # The other required components may have empty index sets.
-    for name in ("beta", "b", "c", "gamma", "delta", "sigma", "e"):
+    for name in ("beta", "b", "c", "sigma", "e"):
         setattr(model, name, pyo.Var([]))
     model.total_cost = pyo.Objective(expr=model.a["S1"])
     return model
@@ -162,7 +162,13 @@ def test_pipeline_wraps_solver_exception(monkeypatch, prepared):
     assert exc.value.run_id == "run-1"
     postprocess.assert_not_called()
 
-@pytest.mark.parametrize("status,termination", UNSUCCESSFUL)
+@pytest.mark.parametrize("status,termination",
+    [
+        (status, termination)
+        for status, termination in UNSUCCESSFUL
+        if termination != TerminationCondition.infeasible
+    ],
+)
 def test_pipeline_rejects_unsuccessful_termination(monkeypatch, prepared, status, termination):
     monkeypatch.setattr(pipeline, "solve", Mock(return_value=(small_model(), solver_results(status, termination))))
     monkeypatch.setattr(pipeline, "_postprocessing_scenario_view", Mock())
@@ -237,3 +243,49 @@ def test_pipeline_accepts_valid_output(monkeypatch, prepared, termination):
     monkeypatch.setattr(pipeline, "postprocess_solution", Mock(return_value=solved))
     monkeypatch.setattr(pipeline, "_finalise_postprocessed_output", lambda solved, **kwargs: solved)
     assert pipeline.solve_prepared_input(prepared) is solved
+
+def test_solver_execution_exception_propagates_without_loading(monkeypatch):
+    model = small_model()
+    load = Mock()
+    monkeypatch.setattr(model.solutions, "load_from", load)
+    solver = Mock()
+    solver.available.return_value = True
+    solver.solve.side_effect = RuntimeError("HiGHS execution failed")
+    monkeypatch.setattr(model_module, "build_model", lambda p: model)
+    monkeypatch.setattr(model_module.pyo, "SolverFactory", lambda name: solver)
+
+    with pytest.raises(RuntimeError, match="HiGHS execution failed"):
+        model_module.solve(object())
+
+    load.assert_not_called()
+    assert all(v.value is None for v in model.component_data_objects(pyo.Var))
+
+@pytest.mark.parametrize("status", [
+    SolverStatus.ok, SolverStatus.warning, SolverStatus.error
+])
+def test_pipeline_returns_infeasible_output(monkeypatch, prepared, status):
+    model = small_model()
+    load = Mock()
+    monkeypatch.setattr(model.solutions, "load_from", load)
+    results = solver_results(status, TerminationCondition.infeasible)
+    monkeypatch.setattr(pipeline, "solve", Mock(return_value=(model, results)))
+    monkeypatch.setattr(pipeline, "_postprocessing_scenario_view", Mock())
+    monkeypatch.setattr(pipeline, "_postprocessing_parameters_view", Mock())
+
+    solved = SimpleNamespace(
+        solver=SimpleNamespace(
+            status="infeasible", is_feasible=False,
+            is_optimal=False, objective_value=None
+        ),
+        validation=SimpleNamespace(
+            output_consistency=SimpleNamespace(status="NOT_RUN")
+        )
+    )
+
+    monkeypatch.setattr(pipeline, "postprocess_solution", Mock(return_value=solved))
+    monkeypatch.setattr(pipeline, "_finalise_postprocessed_output",
+                        lambda solved, **kwargs: solved)
+
+    assert pipeline.solve_prepared_input(prepared) is solved
+    pipeline.postprocess_solution.assert_called_once()
+    load.assert_not_called()

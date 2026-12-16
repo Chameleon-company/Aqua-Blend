@@ -942,8 +942,7 @@ def _postprocessing_parameters_view(
 
 def _model_has_loaded_values(model: Any) -> bool:
     for component_name in (
-        "alpha", "beta", "a", "b", "c",
-        "gamma", "delta", "sigma", "e", "l",
+        "alpha", "beta", "a", "b", "c", "sigma", "e", "l",
     ):
         component = getattr(model, component_name, None)
         if component is None:
@@ -964,6 +963,10 @@ def _ensure_feasible_solution_loaded(model: Any, solver_results: Any) -> None:
     solver_info = getattr(solver_results, "solver", None)
     termination = getattr(solver_info, "termination_condition", None)
     status = getattr(solver_info, "status", None)
+    # An infeasible model has no solution to load.
+    if termination == TerminationCondition.infeasible:
+        return
+        
     if status != SolverStatus.ok or termination not in (
         TerminationCondition.optimal,
         TerminationCondition.feasible,
@@ -1059,20 +1062,39 @@ def solve_prepared_input(
             model,
             solver_results,
         )
-        if not solved.solver.is_feasible:
-            raise PostprocessingError(
-                "Solver output is not feasible."
-            )
+        if (
+            solver_results.solver.termination_condition
+            == TerminationCondition.infeasible
+        ):
+            if (
+                solved.solver.status
+                != str(TerminationCondition.infeasible)
+                or solved.solver.is_feasible
+                or solved.solver.is_optimal
+                or solved.solver.objective_value is not None
+                or solved.validation.output_consistency.status
+                != "NOT_RUN"
+            ):
+                raise PostprocessingError(
+                    "Inconsistent infeasible solver output."
+                )
 
-        objective = solved.solver.objective_value
-        if objective is None or not math.isfinite(objective):
-            raise PostprocessingError(
-                "Solver output has no finite objective."
-            )
-        if solved.validation.output_consistency.status != "PASSED":
-            raise PostprocessingError(
-                "Output consistency validation failed."
-            )
+        else:
+            if not solved.solver.is_feasible:
+                raise PostprocessingError(
+                    "Solver output is not feasible."
+                )
+
+            objective = solved.solver.objective_value
+            if objective is None or not math.isfinite(objective):
+                raise PostprocessingError(
+                    "Solver output has no finite objective."
+                )
+
+            if solved.validation.output_consistency.status != "PASSED":
+                raise PostprocessingError(
+                    "Output consistency validation failed."
+                )
     except PostprocessingError as exc:
         raise PipelineStageError(
             "POSTPROCESSING",
