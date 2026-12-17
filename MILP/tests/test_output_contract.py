@@ -3,6 +3,7 @@
 import dataclasses
 import json
 import typing
+import pytest
 from pathlib import Path
 
 from src import contracts
@@ -51,4 +52,25 @@ def test_all_keys_present():
         with contract_path.open() as f:
             contract = json.load(f)
 
+        check(contract, contracts.SolvedScenario)
+
+def test_contract_rejects_missing_quality_field():
+    """Reject missing nested quality fields."""
+    with CONTRACT_PATHS[0].open() as f:
+        contract = json.load(f)
+
+    del contract["quality"]["plant_inflow"]
+
+    with pytest.raises(AssertionError, match="Key mismatch"):
+        check(contract, contracts.SolvedScenario)
+
+
+def test_contract_rejects_unexpected_quality_field():
+    """Reject undocumented nested quality fields."""
+    with CONTRACT_PATHS[0].open() as f:
+        contract = json.load(f)
+
+    contract["quality"]["unexpected_field"] = None
+
+    with pytest.raises(AssertionError, match="Key mismatch"):
         check(contract, contracts.SolvedScenario)
