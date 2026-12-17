@@ -795,45 +795,45 @@ def test_inactive_multi_quality_process_blocks_both_parameters(
     """The same activation decision must govern removal of each quality."""
     params = replace(
         parameters,
-        quality_parameter_ids=("turbidity", "alkalinity"),
+        quality_parameter_ids=("turbidity", "synthetic_parameter"),
         source_quality={
             **parameters.source_quality,
-            ("S1", "alkalinity"): 2.0,
-            ("S2", "alkalinity"): 2.0,
+            ("S1", "synthetic_parameter"): 2.0,
+            ("S2", "synthetic_parameter"): 2.0,
         },
-        quality_lower_bound={**parameters.quality_lower_bound, "alkalinity": 0.0},
-        quality_upper_bound={**parameters.quality_upper_bound, "alkalinity": 3.0},
-        quality_units={**parameters.quality_units, "alkalinity": "mg/L CaCO3"},
-        inlet_quality_lb={**parameters.inlet_quality_lb, ("T1", "alkalinity"): 0.0},
-        inlet_quality_ub={**parameters.inlet_quality_ub, ("T1", "alkalinity"): 4.0},
+        quality_lower_bound={**parameters.quality_lower_bound, "synthetic_parameter": 0.0},
+        quality_upper_bound={**parameters.quality_upper_bound, "synthetic_parameter": 3.0},
+        quality_units={**parameters.quality_units, "synthetic_parameter": "mg/L"},
+        inlet_quality_lb={**parameters.inlet_quality_lb, ("T1", "synthetic_parameter"): 0.0},
+        inlet_quality_ub={**parameters.inlet_quality_ub, ("T1", "synthetic_parameter"): 4.0},
         removal_process_order={
             **parameters.removal_process_order,
-            ("T1", "alkalinity"): ("filtration",),
+            ("T1", "synthetic_parameter"): ("filtration",),
         },
         removal_stage_index={
             **parameters.removal_stage_index,
-            ("T1", "filtration", "alkalinity"): 1,
+            ("T1", "filtration", "synthetic_parameter"): 1,
         },
-        removal_stage_count={**parameters.removal_stage_count, ("T1", "alkalinity"): 1},
+        removal_stage_count={**parameters.removal_stage_count, ("T1", "synthetic_parameter"): 1},
         removal_max_fraction={
             **parameters.removal_max_fraction,
-            ("T1", "filtration", "alkalinity"): 0.2,
+            ("T1", "filtration", "synthetic_parameter"): 0.2,
         },
         removal_unit_cost={
             **parameters.removal_unit_cost,
-            ("T1", "filtration", "alkalinity"): 0.1,
+            ("T1", "filtration", "synthetic_parameter"): 0.1,
         },
     )
     model = build_model(params)
     model.sigma["T1", "filtration"] = 0
-    for quality in ("turbidity", "alkalinity"):
+    for quality in ("turbidity", "synthetic_parameter"):
         model.e["T1", "filtration", quality] = 1
         assert not removal_constraint_holds(
             model.removal_activation["T1", "filtration", quality]
         )
 
     model.sigma["T1", "filtration"] = 1
-    for quality in ("turbidity", "alkalinity"):
+    for quality in ("turbidity", "synthetic_parameter"):
         assert removal_constraint_holds(
             model.removal_activation["T1", "filtration", quality]
         )
