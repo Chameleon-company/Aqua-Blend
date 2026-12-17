@@ -20,7 +20,9 @@ export function isPresent(value: Num): value is number {
 
 export function roundTo(value: number, decimals = 2): number {
   const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
+  const rounded = Math.round(value * factor) / factor;
+  // Solvers can return tiny negative values that round to -0.
+  return rounded === 0 ? 0 : rounded;
 }
 
 export function formatNumber(value: Num, decimals = 2): string {
@@ -42,12 +44,13 @@ export function formatPercent(ratio: Num, decimals = 1): string {
 
 export function formatCurrency(value: Num): string {
   if (!isPresent(value)) return MISSING_VALUE;
+  const safeValue = roundTo(value, 2) === 0 ? 0 : value;
   return new Intl.NumberFormat(CURRENCY_LOCALE, {
     style: "currency",
     currency: CURRENCY_CODE,
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(value);
+  }).format(safeValue);
 }
 
 export function formatMlPerDay(value: Num, decimals = 2): string {
