@@ -35,19 +35,30 @@ updates:
     groups:
       backend-minor-and-patch:
         update-types: ["minor", "patch"]
+    # The backend targets .NET 9. Major versions of these packages target a newer
+    # .NET and would not build, so they wait for the .NET 10 upgrade.
+    ignore:
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.EntityFrameworkCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Npgsql.*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "pip"
-    directory: "/MILP"
+    directories:
+      - "/MILP"
+      - "/AI/water_demand_forecasting"
     schedule:
       interval: "weekly"
       day: "monday"
       timezone: "Australia/Melbourne"
     open-pull-requests-limit: 5
-    labels: ["dependencies", "milp"]
+    labels: ["dependencies", "python"]
     commit-message:
       prefix: "chore(deps)"
     groups:
-      milp-minor-and-patch:
+      python-minor-and-patch:
         update-types: ["minor", "patch"]
 
   - package-ecosystem: "github-actions"
