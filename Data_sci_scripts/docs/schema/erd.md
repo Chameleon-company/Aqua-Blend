@@ -291,22 +291,5 @@ The following business definitions or units still require confirmation from the 
 - `colour`: scale and unit.
 - `temperature`: unit and measurement method.
 
-## 11. Verification items before database sign-off
 
-Before describing this ERD as fully verified against the live database:
 
-1. Run the Task 28 FK nullability query and update all “Not supplied” values.
-2. Confirm the owner and definition of the `sources_pkey` constraint.
-3. Obtain mentor/database-owner review of the duplicate FK inventory in Section 7; do not drop or alter constraints without approval.
-4. Resolve or explicitly accept the eight conflicting `ON DELETE` action pairs listed in Section 7.1.
-5. Confirm the complete definitions of the five repeated FK pairs in Section 7.2, including `ON UPDATE`, match type and validation state.
-6. Compare the live Supabase relationships with the current Entity Framework models and migrations.
-7. Confirm the units and business definitions listed in Section 10 with the data owner.
-
-## 12. Repository location
-
-Save this file as:
-
-`Data_sci_scripts/docs/schema/erd.md`
-
-Keep it alongside `data_dictionary.md` and `table_relationships.md`, and link it from `Data_sci_scripts/Documentation.md`.
