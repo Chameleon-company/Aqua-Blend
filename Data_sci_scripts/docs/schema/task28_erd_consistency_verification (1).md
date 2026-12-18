@@ -259,16 +259,5 @@ The FK constraint output supplied here does not include child-column nullability
 
 The ERD and the latest supplied relationship inventory are aligned for the logical FK relationships and the six nullable columns supported by the supplied evidence. The diagram uses optional parent-reference markers for the four nullable model-output relationships and retains separate optional markers for both `Runs` reuse relationships. The two `Runs` reuse relationships are kept separate, and `Final_Data` is not incorrectly linked to `sources` or `WaterSources`.
 
-The supplied FK constraint output has now been reviewed and the repeated constraints are explicitly inventoried. It identifies eight child-column relationships with conflicting `ON DELETE` actions and five repeated relationships with matching reported `ON DELETE RESTRICT` definitions. These findings require mentor/database-owner review; no constraint should be changed from this documentation alone. The documentation set is still not fully verified: nullability for the remaining FK columns has not been provided, `sources_pkey` ownership still requires the Section 6 query result, and the physical `Final_Data` schema must be added to the data dictionary. Complete these checks and record the mentor's decision before marking Task 28 fully verified.
+The supplied FK constraint output has now been reviewed and the repeated constraints are explicitly inventoried. It identifies eight child-column relationships with conflicting `ON DELETE` actions and five repeated relationships with matching reported `ON DELETE RESTRICT` definitions.
 
-## 10. Repository location
-
-Save this file as:
-
-`Data_sci_scripts/docs/schema/task28_erd_consistency_verification.md`
-
-Save the Task 26 ERD as:
-
-`Data_sci_scripts/docs/schema/erd.md`
-
-Keep both files alongside `data_dictionary.md` and `table_relationships.md`.
