@@ -266,15 +266,15 @@ def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
     model: pyo.ConcreteModel,
     source_id: str,
     plant_id: str,
-    ):
+):
         return (
         model.b[source_id, plant_id]
-        <= p.source_plant_link_capacity[source_id, plant_id]
-    )
-
-    m.source_plant_link_capacity = pyo.Constraint(
-    m.ST,
-    rule=source_plant_link_capacity_rule,
+        <= min(
+            p.source_plant_link_capacity[source_id, plant_id],
+            p.source_max_withdrawal[source_id],
+            p.plant_max_throughput[plant_id],
+        )
+        * model.alpha[source_id]
     )
 
 
@@ -282,17 +282,25 @@ def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
     model: pyo.ConcreteModel,
     plant_id: str,
     zone_id: str,
-    ):
+):
         return (
         model.c[plant_id, zone_id]
-        <= p.plant_zone_link_capacity[plant_id, zone_id]
+        <= min(
+            p.plant_zone_link_capacity[plant_id, zone_id],
+            p.plant_max_throughput[plant_id],
+        )
+        * model.beta[plant_id]
+    )
+
+    m.source_plant_link_capacity = pyo.Constraint(
+        m.ST,
+        rule=source_plant_link_capacity_rule,
     )
 
     m.plant_zone_link_capacity = pyo.Constraint(
-    m.TZ,
-    rule=plant_zone_link_capacity_rule,
+        m.TZ,
+        rule=plant_zone_link_capacity_rule,
     )
-
     # An active link requires its upstream source or plant to be active
 
 
