@@ -696,17 +696,15 @@ The final treated alkalinity load at plant $t$ is
     \sum_{u\in\mathcal U_{t,\mathrm{alk}}\setminus\mathcal R_t}
     \eta_{k_{tu},\mathrm{alk}}m_{tu}.
 \end{equation}
-The relationship between alkalinity, dissolved inorganic carbon and pH is addressed separately through carbonate equilibrium in the following section.
+The relationship between alkalinity, dissolved inorganic carbon and pH is addressed separately through carbonate equilibrium in the following sections.
 
 \subsection{Dissolved Inorganic Carbon (DIC)}
 
-\textcolor{red}{I think most of this part is your contribution, so I will just write what I will use and add some references, feel free to change and take this in your PR. Just copy and paste from our main.tex and suggest something}
-
 Motivated by \cite{WOLFGLADROW2007287}, total alkalinity (TA), or Alkalinity (Alk), and dissolved inorganic carbon (DIC) are conservative to mixing, changes in temperature, and pressure. In the carbonate system, TA is also used to measure the concentrations of its respective species, and importantly, $\Hion$, see \cite[Eq. 12]{WOLFGLADROW2007287} for the TA formula (carbonate system only) and \cite[Eq. (1.18)]{Dickson2010} for the DIC formula.
 \begin{align}
-    \text{Alk}            & = [\text{HCO}_3^-] + 2[\text{CO}_3^{2-}] + [\text{OH}^-] - \Hion
-    \label{def:TA}                                                                           \\
-    \text{DIC} \equiv c_T & = [\mathrm{H_2CO_3^*}] + [\mathrm{HCO_3^-}]+[\mathrm{CO_3^{2-}}]
+    \text{Alk} & = [\text{HCO}_3^-] + 2[\text{CO}_3^{2-}] + [\text{OH}^-] - \Hion
+    \label{def:TA}                                                                \\
+    \text{DIC} & = [\mathrm{H_2CO_3^*}] + [\mathrm{HCO_3^-}]+[\mathrm{CO_3^{2-}}]
     \label{def:DIC}
 \end{align}
 Both quantities are conservative under mixing and changes in temperature and pressure~\cite{WOLFGLADROW2007287}. We additionally assume a closed system, i.e.\ no $\text{CO}_2$ is exchanged with the atmosphere, so that DIC is not changed by gas exchange. Eventually, we arrive at Eq. (\ref{def:alk}), through some algebraic manipulations, which are not explicitly stated here.
@@ -715,11 +713,16 @@ According to~\cite[Eq.~13]{EPAWASPpH}, the alkalinity function is written as
 \begin{equation}
     \label{def:alk}
     \begin{aligned}
-        \text{Alk} & = (\alpha_1 + 2\alpha_2)c_T +\frac{K_w}{\Hion} - \Hion \\
-                   & = \phi(\Hion)c_T + \kappa(\Hion)
+        \text{Alk} & = (\alpha_1 + 2\alpha_2)\text{DIC} +\frac{K_w}{\Hion} - \Hion \\
+                   & = \phi(\Hion)\text{DIC} + \kappa(\Hion),
     \end{aligned}
 \end{equation}
 where
+\begin{align}
+    \phi(\Hion)   & = \alpha_1+2\alpha_2,      \\
+    \kappa(\Hion) & = \frac{K_w}{\Hion}-\Hion.
+\end{align}
+The DIC fractions $\alpha_1$ and $\alpha_2$ and the equilibrium constants are defined as follows:
 \begin{align}
     \alpha_1 & = \frac{K_1\Hion}{\Hion^2 + K_1 \Hion + K_1 K_2}       & \text{frac. of DIC in bicarbonate} \label{eq:alpha1}               \\
     \alpha_2 & = \frac{K_1 K_2}{\Hion^2 + K_1 \Hion + K_1 K_2}        & \text{frac. of DIC in carbonate} \label{eq:alpha2}\displaybreak[3] \\
@@ -727,7 +730,8 @@ where
     K_1      & = \frac{[\mathrm{HCO_3^-}]\Hion}{[\mathrm{H_2CO_3^*}]} & \text{acidity constant}                                            \\
     K_2      & = \frac{[\mathrm{CO_3^{2-}}]\Hion}{[\mathrm{HCO_3^-}]} & \text{acidity constant}
 \end{align}
-Note that, all concentrations are non–negative numbers. Ideally, we should be able to obtain $c_T$ from each water source and this blends linearly as the sum of molar concentrations. Therefore, the aforementioned expression, Eq. (\ref{def:alk}), motivates us to model the changes of pH by dosing species in its carbonate system. Eventually, $\Hion$ can be found by determining the root of Eq. (\ref{def:alk}), methods are explained in Section \ref{intro:methods}. % TODO: fix the reference to the methods section
+Note that all concentrations are nonnegative numbers. We obtain DIC for each water source, allowing the DIC of the resulting blend to be computed as a volume-weighted average.
+Therefore, the aforementioned expression, Eq. (\ref{def:alk}), motivates us to model the changes of pH by dosing species in its carbonate system. Eventually, $\Hion$ can be found by determining the root of Eq. (\ref{def:alk}), methods are explained in Section \ref{intro:methods}. % TODO: fix the reference to the methods section
 
 $K_1$, $K_2$ and $K_w$ are chemical equilibrium constants. If we initially assume dilute freshwater and a constant temperature of $25\,^\circ\mathrm{C}$, then we have these values provided by~\cite{USGS2012Speciation}:
 \begin{equation}
@@ -737,7 +741,7 @@ $K_1$, $K_2$ and $K_w$ are chemical equilibrium constants. If we initially assum
         K_2 & = 10^{-10.33}
     \end{aligned}
 \end{equation}
-The DIC fractions, $\alpha_1$ and $\alpha_2$, can then be directly determined by Equations~\eqref{eq:alpha1} and~\eqref{eq:alpha2} using pH ($\Hion$) and the constants $K_1$, $K_2$ and $K_w$. That is,
+The DIC fractions, $\alpha_1$ and $\alpha_2$, can then be directly determined by Equations~\eqref{eq:alpha1} and~\eqref{eq:alpha2} using pH ($\Hion$) and the equilibrium constants $K_1$ and $K_2$. That is,
 \begin{align}
     \alpha_1
      & = \frac{10^{-6.35}\Hion}
@@ -756,10 +760,15 @@ The DIC fractions, $\alpha_1$ and $\alpha_2$, can then be directly determined by
          {10^{6.35-\mathrm{pH}} + 1 + 10^{\mathrm{pH}-10.33}}
     \label{eq:alpha2_w_constants}
 \end{align}
+\subsubsection{DIC as a water quality parameter}
+DIC is included in the formulation by setting $p=\mathrm{DIC}$. Unlike pH, DIC can be blended using a volume-weighted average, under the assumption of no carbon exchange with the surroundings.
 
-\paragraph{DIC as a quality parameter?}...
-
-\paragraph{DIC through the treatment sequence?}...
+Where source DIC measurements are unavailable, DIC can be estimated from the source alkalinity and pH by rearranging Eq.~\eqref{def:alk}:
+\begin{equation}\label{eq:dic_from_alk}
+    \text{DIC} =
+    \frac{\text{Alk}-\kappa(\Hion)}{\phi(\Hion)}.
+\end{equation}
+DIC is tracked throughout the treatment sequence to determine the pH, rather than to satisfy a separate regulatory limit. The changes in DIC throughout the treatment sequence are represented using the existing chemical dosing formulation.
 
 
 \subsection{pH transformation}
