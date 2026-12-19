@@ -913,10 +913,13 @@ The key assumptions are:
     \item Water from selected sources is completely mixed before quality is assessed.
     \item The model represents a single time period, so temporal variation in water quality is not modelled.
     \item Source quality values are fixed input parameters for the representative period.
-    \item Quality parameters represented directly in $Q_{sp}$ are assumed to blend approximately linearly by volume.
-    \item Raw $\mathrm{pH}$ values are not averaged directly; $\mathrm{pH}$ is transformed to scaled hydrogen ion concentration in nmol/L before optimisation.
-    \item Nonlinear interactions between blended source-water quality parameters are not modelled.
-    \item Water quality is checked at each treatment plant: incoming quality is validated against $\underline{I}_{tp}$ and $\overline{I}_{tp}$, while final treated quality is validated against $\underline{Q}_p$ and $\overline{Q}_p$ using constraint~\eqref{eq:outlet_water_quality}.
+    \item Quality parameters represented directly as loads are assumed to blend linearly by volume.
+    \item Raw $\mathrm{pH}$ values are not averaged directly; $\mathrm{pH}$ is determined through the carbonate equilibrium relationship between alkalinity and DIC.
+    \item Removal and chemical dosing processes are conducted according to the ordered treatment sequence $\mathcal U_t$.
+    \item Nonlinear interactions between water quality parameters, other than those represented through carbonate equilibrium, are not modelled.
+    \item The entire plant flow passes through the same treatment sequence and alternate treatment pathways are not represented.
+    \item Changes in water volume due to removal processes and chemical dosing are assumed negligible.
+    \item Water quality is checked at each treatment plant: incoming quality is validated against $\underline{I}_{tp}$ and $\overline{I}_{tp}$, while final treated quality is validated against $\underline{Q}_p$ and $\overline{Q}_p$ using constraint~\eqref{eq:outlet_water_quality}. The pH limits are handled separately through the carbonate equilibrium relationship.
 \end{enumerate}
 
 These assumptions allow the general water-quality constraints to remain linear and suitable for inclusion in the MILP formulation.
@@ -926,13 +929,10 @@ These assumptions allow the general water-quality constraints to remain linear a
 In practices, several designs for removal processes exist, see \cite{lower_murray_water2023, zouboulis2005improvement}.
 Therefore, we shall propose the following assumptions for convenience and simplicity.
 \begin{enumerate}[label=(\roman*), align=left, widest=viii]
-    \item Removal processes $\mathcal R_{tp}$ are conducted in a sequence.
-    \item A removal process $r_i \in \mathcal R_{t}$ can remove more than one $p \in \mathcal P$, appearing as $r_i \in \mathcal R_{tp}$ for each $p$.
-    \item Every process $r_i$ is only dependent on its preceeding process $r_{i - 1}$, see \eqref{eq:removal_process_balance}.
-    \item Maximum removal efficiency $H_{trp}$ is known.
-    \item Uniform treatment: $\sum_{s \in \mathcal S} b_{st}$ receives the same treatment.
-    \item No water loss after passing through $r_i \in \mathcal R_{tp}$.
-    \item $\mathcal{R}_{tp}$ is an ordered sequence induced by $\mathcal{R}_{t}$.
+    \item A removal process $u\in\mathcal U_{tp} \cap \mathcal R_t$ can remove more than one parameter $p\in\mathcal P$, appearing in $\mathcal U_{tp}$ for each affected parameter $p$.
+    \item The load available for removal at process $u_i$ is the load remaining after the preceding stage in $\mathcal U_{tp}$, see \eqref{eq:treatment_process_balance}.
+    \item Maximum removal efficiency $H_{tup}$ is known and fixed for the representative period.
+    \item Removal of alkalinity and DIC is not modelled in the current formulation.
 \end{enumerate}
 
 \subsection{Assumptions for chemical dosing}
@@ -941,15 +941,13 @@ The chemical dosing formulation uses the following simplifying assumptions:
 \begin{enumerate}[label=(\roman*), align=left, widest=vii]
     \item Chemical mass is the primary optimisation decision and is measured in kg/day.
     \item Dose rate limits are specified in mg/L and are converted to equivalent daily mass bounds through plant throughput.
-    \item Chemical dosing is optional and can occur only for chemicals in $\mathcal{K}_t$ and when plant $t$ is active.
-    \item Chemical additions are completely mixed with the treated plant flow before outlet quality is assessed.
-    \item The formulation assumes that chemical dosing occurs as a separate stage following the parameter-specific removal sequence $\mathcal{R}_{tp}$.
-    \item The coefficient $\eta_{cp}$ is fixed for the representative period and already reflects any purity or equivalent conversion required by the supported relationship.
-    \item Chemical interactions, reaction kinetics, decay, and other nonlinear dose response behaviour are outside the MILP unless represented by a separately justified linear approximation.
+    \item Each chemical dosing process $u\in\mathcal U_t\setminus\mathcal R_t$ doses a single chemical $k_{tu}\in\mathcal K_t$.
+    \item Chemical dosing is optional and can occur only when plant $t$ is active.
+    \item Chemical additions are completely mixed with the plant flow before it enters the subsequent treatment process or leaves the plant.
+    \item The coefficient $\eta_{kp}$ is fixed for the representative period and already reflects any purity or equivalent conversion required by the supported relationship.
+    \item Chemical interactions, reaction kinetics, decay, and other nonlinear dose response behaviour are not modelled except where explicitly represented through the carbonate equilibrium relationship between alkalinity, DIC, and pH.
 \end{enumerate}
 
-The assumptions in Section~\ref{sec:removal_process_axiom} apply specifically to the removal process subsystem.
-The chemical dosing stage is modelled separately after that sequence, so supported chemical additions may adjust lower-bound quality requirements without changing the removal process equations.
 
 \section{Application to the toy model}\label{sec:toy}
 
