@@ -153,6 +153,26 @@ public class ScenarioEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task Create_UnresolvablePlantReference_LeavesNoPartialScenarioBehind()
+    {
+        // Regression test: CreateAsync used to save the scenario row (with a blank
+        // ExternalId) before building the canonical scenario. When the build failed
+        // with a 422, that blank-ID row stayed in the database. ExternalId is unique,
+        // so on PostgreSQL every later create would then fail too.
+        var before = await _client.GetFromJsonAsync<List<ScenarioSummaryDto>>("/api/scenarios");
+
+        var dto = ValidForm("Unresolvable Plant Scenario");
+        dto.Plants.Add(new ScenarioPlantSelectionDto { PlantId = "PLANT_DOES_NOT_EXIST", Enabled = true });
+        var response = await _client.PostAsJsonAsync("/api/scenarios", dto);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+
+        var after = await _client.GetFromJsonAsync<List<ScenarioSummaryDto>>("/api/scenarios");
+        Assert.Equal(before!.Count, after!.Count);
+        Assert.DoesNotContain(after!, s => string.IsNullOrEmpty(s.ScenarioId));
+        Assert.DoesNotContain(after!, s => s.ScenarioName == "Unresolvable Plant Scenario");
+    }
+
+    [Fact]
     public async Task Update_ExistingScenario_ReturnsUpdatedScenario()
     {
         var createResponse = await _client.PostAsJsonAsync("/api/scenarios", ValidForm("Update Test Scenario"));

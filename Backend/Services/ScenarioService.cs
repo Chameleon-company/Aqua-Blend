@@ -55,21 +55,58 @@ namespace AquaBlend.Services
                 ValidationIssuesJson = "[]",
             };
 
-            _context.Scenarios.Add(scenario);
-            await _context.SaveChangesAsync();
+            // The row is saved twice (once to get its database Id, once with the ExternalId
+            // and canonical JSON), so both saves run in one transaction: if the second step
+            // fails, the first row must not stay behind. A leftover row keeps a blank
+            // ExternalId, which is unique, so it would block every later create.
+            // Same pattern as RunService.CreateRunAsync.
+            var isRelational = _context.Database.IsRelational();
+            var transaction = isRelational ? await _context.Database.BeginTransactionAsync() : null;
 
-            scenario.ExternalId = $"SCN-{scenario.Id:D3}";
+            try
+            {
+                _context.Scenarios.Add(scenario);
+                await _context.SaveChangesAsync();
 
-            // Resolve the user's selections against reference data into the canonical MILP
-            // document *before* the second save, so ExternalId is already known and
-            // scenario_id == Scenarios.ExternalId holds from the first persisted row onward
-            // (AquaBlend_Claude_Canonical_Scenario_JSON.md Phase 4). Throws
-            // ScenarioContractApiException (422) rather than persisting on an unresolvable
-            // reference — never guessed/fabricated fallback values.
-            var canonical = await _canonicalBuilder.BuildAsync(scenario.ExternalId, scenario.Status, form);
-            scenario.FormStateJson = JsonSerializer.Serialize(canonical, MilpJsonDefaults.Options);
+                scenario.ExternalId = $"SCN-{scenario.Id:D3}";
 
-            await _context.SaveChangesAsync();
+                // Resolve the user's selections against reference data into the canonical MILP
+                // document *before* the second save, so ExternalId is already known and
+                // scenario_id == Scenarios.ExternalId holds from the first persisted row onward
+                // (AquaBlend_Claude_Canonical_Scenario_JSON.md Phase 4). Throws
+                // ScenarioContractApiException (422) on an unresolvable reference, and the
+                // catch block below undoes the first save — never guessed/fabricated
+                // fallback values.
+                var canonical = await _canonicalBuilder.BuildAsync(scenario.ExternalId, scenario.Status, form);
+                scenario.FormStateJson = JsonSerializer.Serialize(canonical, MilpJsonDefaults.Options);
+
+                await _context.SaveChangesAsync();
+
+                if (transaction is not null)
+                {
+                    await transaction.CommitAsync();
+                }
+            }
+            catch
+            {
+                if (transaction is not null)
+                {
+                    await transaction.RollbackAsync();
+                }
+                else if (scenario.Id != 0)
+                {
+                    // Non-relational (test) provider: Rollback does not undo SaveChanges,
+                    // so remove the partly created row explicitly.
+                    _context.Scenarios.Remove(scenario);
+                    await _context.SaveChangesAsync();
+                }
+
+                throw;
+            }
+            finally
+            {
+                transaction?.Dispose();
+            }
 
             return await ToDetailDtoAsync(scenario);
         }
