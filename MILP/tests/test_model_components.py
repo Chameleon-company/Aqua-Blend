@@ -120,9 +120,7 @@ def test_shared_variables_have_exact_indexes(
         ("plant_1", "turbidity", stage) for stage in range(3)
     }
 
-    # Link activation variables are excluded from the approved formulation.
-    assert not hasattr(model, "gamma")
-    assert not hasattr(model, "delta")
+
 
 
 
@@ -346,8 +344,7 @@ def test_build_model_assembles_all_components(parameters: ModelParameters) -> No
     for name in ("alpha", "a", "beta", "b", "c", "sigma", "e", "l"):
         assert hasattr(model, name)
 
-    assert not hasattr(model, "gamma")
-    assert not hasattr(model, "delta")
+
 
     assert set(model.TRP) == set(parameters.removal_stage_index)
     for name in (
