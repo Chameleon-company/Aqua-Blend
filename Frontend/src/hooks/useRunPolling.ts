@@ -27,7 +27,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getRunAggregate } from "@/services/runApi";
 import { getDiagnostics } from "@/services/analysisApi";
 import { toAppError } from "@/services/errorMapping";
-import { isRetryablePollingError } from "@/services/pollingRetry";
+import {
+  getPollingRetryDelay,
+  isRetryablePollingError,
+} from "@/services/pollingRetry";
 import { isTerminalWorkflowStatus } from "@/types/run";
 import { mapAiOutputToAiAnalysisResult, mapMilpOutputToViewModel } from "@/utils/runResultAdapters";
 import type { Run, RunAggregateDto } from "@/types/run";
@@ -39,7 +42,6 @@ import type { AppError } from "@/types/errors";
 // Matches hooks/useRunAggregate.ts's cadence — both hit the same backend
 // behind a small Supabase connection-pool budget shared across every open tab.
 const POLL_INTERVAL_MS = 3000;
-const MAX_RETRIES = 5;
 
 export type AsyncPhase = "idle" | "loading" | "ready" | "failed";
 
@@ -174,9 +176,11 @@ export function useRunPolling(runId: string): UseRunPollingResult {
         setLoading(false);
         setError(toAppError(err));
 
-        if (isRetryablePollingError(err) && retryCount < MAX_RETRIES) {
+        if (isRetryablePollingError(err)) {
           retryCount += 1;
-          scheduleNextPoll();
+          scheduleNextPoll(
+            getPollingRetryDelay(retryCount, POLL_INTERVAL_MS),
+          );
         }
       }
     }

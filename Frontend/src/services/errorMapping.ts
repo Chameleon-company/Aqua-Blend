@@ -19,7 +19,10 @@ export function toAppError(error: unknown): AppError {
     return { category: error.category, message: error.message, cause: error };
   }
 
-  if (error instanceof TypeError && /fetch|network/i.test(error.message)) {
+  if (
+    error instanceof TypeError &&
+    /fetch|network|load failed/i.test(error.message)
+  ) {
     return {
       category: "NETWORK_ERROR",
       message: "Could not reach the AquaBlend service. Check your connection and try again.",

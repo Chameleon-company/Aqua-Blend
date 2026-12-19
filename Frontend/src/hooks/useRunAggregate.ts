@@ -15,7 +15,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getRunAggregate } from "@/services/runApi";
 import { toAppError } from "@/services/errorMapping";
-import { isRetryablePollingError } from "@/services/pollingRetry";
+import {
+  getPollingRetryDelay,
+  isRetryablePollingError,
+} from "@/services/pollingRetry";
 import { isTerminalWorkflowStatus } from "@/types/run";
 import type { RunAggregateDto } from "@/types/run";
 import type { AppError } from "@/types/errors";
@@ -26,7 +29,6 @@ import type { AppError } from "@/types/errors";
 // connection budget shared across every open tab, so a shorter interval
 // directly increases the odds of pool exhaustion under concurrent viewers.
 const POLL_INTERVAL_MS = 5000;
-const MAX_RETRIES = 5;
 
 export interface UseRunAggregateResult {
   data?: RunAggregateDto;
@@ -92,9 +94,11 @@ export function useRunAggregate(runId: string): UseRunAggregateResult {
         setLoading(false);
         setError(toAppError(err));
 
-        if (isRetryablePollingError(err) && retryCount < MAX_RETRIES) {
+        if (isRetryablePollingError(err)) {
           retryCount += 1;
-          scheduleNextPoll();
+          scheduleNextPoll(
+            getPollingRetryDelay(retryCount, POLL_INTERVAL_MS),
+          );
         }
       } finally {
         inFlight = false;

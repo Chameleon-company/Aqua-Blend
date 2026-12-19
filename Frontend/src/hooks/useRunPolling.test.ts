@@ -90,6 +90,12 @@ async function advancePolls(count: number) {
   });
 }
 
+async function advanceTime(milliseconds: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(milliseconds);
+  });
+}
+
 describe("useRunPolling (Task 59: run status tracking)", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -270,10 +276,15 @@ describe("useRunPolling (Task 59: run status tracking)", () => {
     unmount();
   });
 
-  it("continues polling after multiple consecutive failures and clears the error only after recovery", async () => {
+  it("continues retrying with progressive delays and recovers after more than five failures", async () => {
     mockedGetRunAggregate
-      .mockRejectedValueOnce(new TypeError("First network failure"))
-      .mockRejectedValueOnce(new TypeError("Second network failure"))
+      .mockRejectedValueOnce(new TypeError("Network failure 1"))
+      .mockRejectedValueOnce(new TypeError("Network failure 2"))
+      .mockRejectedValueOnce(new TypeError("Network failure 3"))
+      .mockRejectedValueOnce(new TypeError("Network failure 4"))
+      .mockRejectedValueOnce(new TypeError("Network failure 5"))
+      .mockRejectedValueOnce(new TypeError("Network failure 6"))
+      .mockRejectedValueOnce(new TypeError("Network failure 7"))
       .mockResolvedValueOnce(makeAggregate("milp_running"));
 
     const { result, unmount } = renderHook(() => useRunPolling(RUN_ID));
@@ -282,12 +293,47 @@ describe("useRunPolling (Task 59: run status tracking)", () => {
     expect(mockedGetRunAggregate).toHaveBeenCalledTimes(1);
     expect(result.current.error).toBeDefined();
 
-    await advancePolls(1);
-    expect(mockedGetRunAggregate).toHaveBeenCalledTimes(2);
-    expect(result.current.error).toBeDefined();
+    const retryDelays = [3000, 5000, 10000, 20000, 40000, 60000, 60000];
 
-    await advancePolls(1);
-    expect(mockedGetRunAggregate).toHaveBeenCalledTimes(3);
+    for (let index = 0; index < retryDelays.length; index += 1) {
+      const callsBeforeRetry = mockedGetRunAggregate.mock.calls.length;
+      const delay = retryDelays[index];
+
+      await advanceTime(delay - 1);
+      expect(mockedGetRunAggregate).toHaveBeenCalledTimes(callsBeforeRetry);
+
+      await advanceTime(1);
+      expect(mockedGetRunAggregate).toHaveBeenCalledTimes(
+        callsBeforeRetry + 1,
+      );
+
+      if (index < retryDelays.length - 1) {
+        expect(result.current.error).toBeDefined();
+      }
+    }
+
+    expect(mockedGetRunAggregate).toHaveBeenCalledTimes(8);
+    expect(result.current.run?.status).toBe("milp_running");
+    expect(result.current.error).toBeUndefined();
+
+    unmount();
+  });
+
+  it("recognises Safari Load failed as a retryable network error", async () => {
+    mockedGetRunAggregate
+      .mockRejectedValueOnce(new TypeError("Load failed"))
+      .mockResolvedValueOnce(makeAggregate("milp_running"));
+
+    const { result, unmount } = renderHook(() => useRunPolling(RUN_ID));
+
+    await flushFirstPoll();
+
+    expect(result.current.error?.category).toBe("NETWORK_ERROR");
+    expect(mockedGetRunAggregate).toHaveBeenCalledTimes(1);
+
+    await advanceTime(3000);
+
+    expect(mockedGetRunAggregate).toHaveBeenCalledTimes(2);
     expect(result.current.run?.status).toBe("milp_running");
     expect(result.current.error).toBeUndefined();
 
