@@ -1,0 +1,94 @@
+# Runs every test suite in the repo on each pull request and on every push to master, so a
+# change that breaks the backend, frontend, MILP or AI code is caught before it is merged.
+# Backend/docs/definition-of-done.md already refers to this file.
+#
+# Actions are pinned to full commit SHAs (version in the trailing comment), the same way as
+# the security workflows, and Dependabot's github-actions update keeps the pins current.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests (.NET)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Restore
+        run: dotnet restore Backend/AquaBlend.Tests/AquaBlend.Tests.csproj
+
+      # The tests use EF Core's in-memory provider (Testing environment), so no database or
+      # secrets are needed.
+      - name: Test
+        run: dotnet test Backend/AquaBlend.Tests/AquaBlend.Tests.csproj --no-restore
+
+  frontend:
+    name: Frontend tests, types and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Node 22 (latest 22.x); the upgraded dependencies need 22.22.2 or newer.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+  python:
+    name: MILP and AI tests (Python)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: MILP/requirements.txt
+
+      - name: Install
+        run: pip install -r MILP/requirements.txt
+
+      # Run from the repo root so pytest.ini puts MILP/ on the import path (the AI tests
+      # import the MILP modules too).
+      - name: Test
+        run: >-
+          python -m pytest -q
+          MILP/tests
+          AI/explanation_template
+          AI/local_llm
+          AI/milp_output_agreement
