@@ -233,6 +233,27 @@ public class ScenarioEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task Delete_ScenarioWithRuns_ReturnsConflictAndKeepsScenario()
+    {
+        // Runs reference their scenario with DeleteBehavior.Restrict. On PostgreSQL this
+        // delete used to fail with a generic 500; it should be a clear 409 instead, and
+        // the scenario (and its run history) must stay.
+        var createResponse = await _client.PostAsJsonAsync("/api/scenarios", ValidForm("Scenario With Runs"));
+        createResponse.EnsureSuccessStatusCode();
+        var created = await createResponse.Content.ReadFromJsonAsync<ScenarioDetailDto>();
+        (await _client.PostAsync($"/api/scenarios/{created!.ScenarioId}/validate", null)).EnsureSuccessStatusCode();
+        var runResponse = await _client.PostAsync($"/api/scenarios/{created.ScenarioId}/runs", null);
+        Assert.Equal(HttpStatusCode.Accepted, runResponse.StatusCode);
+
+        var deleteResponse = await _client.DeleteAsync($"/api/scenarios/{created.ScenarioId}");
+
+        Assert.Equal(HttpStatusCode.Conflict, deleteResponse.StatusCode);
+        Assert.Contains("SCENARIO_HAS_RUNS", await deleteResponse.Content.ReadAsStringAsync());
+        var getResponse = await _client.GetAsync($"/api/scenarios/{created.ScenarioId}");
+        Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
+    }
+
+    [Fact]
     public async Task Validate_ValidScenario_MarksReady()
     {
         var createResponse = await _client.PostAsJsonAsync("/api/scenarios", ValidForm("Ready Scenario"));
