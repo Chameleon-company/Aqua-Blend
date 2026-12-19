@@ -99,6 +99,8 @@ def test_sets_match_model_parameters(
     assert set(model.TPI) == {("plant_1", "turbidity", stage) for stage in range(3)}
 
 
+
+
 def test_shared_variables_have_exact_indexes(
     model: pyo.ConcreteModel,
     parameters: ModelParameters,
@@ -106,16 +108,24 @@ def test_shared_variables_have_exact_indexes(
     assert set(model.alpha) == set(parameters.source_ids)
     assert set(model.a) == set(parameters.source_ids)
     assert set(model.beta) == set(parameters.plant_ids)
-    assert set(model.gamma) == set(parameters.source_plant_arcs)
     assert set(model.b) == set(parameters.source_plant_arcs)
-    assert set(model.delta) == set(parameters.plant_zone_arcs)
     assert set(model.c) == set(parameters.plant_zone_arcs)
+
     assert set(model.sigma) == {
         ("plant_1", process)
         for process in parameters.removal_processes_by_plant["plant_1"]
     }
     assert set(model.e) == set(parameters.removal_stage_index)
-    assert set(model.l) == {("plant_1", "turbidity", stage) for stage in range(3)}
+    assert set(model.l) == {
+        ("plant_1", "turbidity", stage) for stage in range(3)
+    }
+
+    # Link activation variables are excluded from the approved formulation.
+    assert not hasattr(model, "gamma")
+    assert not hasattr(model, "delta")
+
+
+
 
 
 def test_undeclared_source_plant_arc_does_not_create_variables(
@@ -185,7 +195,7 @@ def test_undeclared_source_plant_arc_does_not_create_variables(
 
     assert set(sparse_model.b) == set(sparse_parameters.source_plant_arcs)
     assert ("source_2", "plant_2") not in sparse_model.b
-    assert ("source_2", "plant_2") not in sparse_model.gamma
+
 
 
 def test_flow_variables_are_non_negative_and_continuous(
@@ -207,9 +217,14 @@ def test_flow_variables_are_non_negative_and_continuous(
         assert variable.ub is None
 
 
+
 def test_activation_variables_are_binary(model: pyo.ConcreteModel) -> None:
-    """All source, plant, link and process activation variables must be binary."""
-    for name in ("alpha", "beta", "gamma", "delta", "sigma"):
+    """Source, plant and removal-process activation variables must be binary."""
+    for name in ("alpha", "beta", "sigma"):
+        variables = getattr(model, name)
+        assert len(variables) > 0
+        assert all(variable.is_binary() for variable in variables.values())
+
         variables = getattr(model, name)
         assert len(variables) > 0
         assert all(variable.is_binary() for variable in variables.values())
@@ -328,8 +343,11 @@ def test_build_model_assembles_all_components(parameters: ModelParameters) -> No
     """Build the full network and removal model from one parameter fixture."""
     model = model_module.build_model(parameters)
 
-    for name in ("alpha", "a", "beta", "gamma", "b", "delta", "c", "sigma", "e", "l"):
+    for name in ("alpha", "a", "beta", "b", "c", "sigma", "e", "l"):
         assert hasattr(model, name)
+
+    assert not hasattr(model, "gamma")
+    assert not hasattr(model, "delta")
 
     assert set(model.TRP) == set(parameters.removal_stage_index)
     for name in (
