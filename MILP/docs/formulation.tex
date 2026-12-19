@@ -10,7 +10,7 @@
 \usepackage{caption}
 \usepackage{parskip}
 \usepackage{tikz}
-\usetikzlibrary{positioning}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
 
 \usepackage[colorlinks=true, linkcolor=blue, citecolor=blue, urlcolor=blue]{hyperref}
 \usepackage{xurl}
@@ -21,6 +21,9 @@
 \title{\textbf{Aquablend --- MILP Mathematical Formulation}}
 \author{MILP Stream}
 \date{}
+
+\newcommand{\Hion}[0]{[\mathrm{H}^+]}
+\newcommand{\COtwo}[0]{\mathrm{CO}_2}
 
 \begin{document}
 \maketitle
@@ -62,177 +65,204 @@ A subscript is an index; an overbar/underbar is an upper/lower bound.
 
 \begin{tabularx}{\textwidth}{@{}lX@{}}
     \caption{Notations on sets of input parameters}
-    \label{tab:sets}                                                                                                                                 \\
+    \label{tab:sets}                                                            \\
     \toprule
-    \textbf{Notation}  & \textbf{Description}                                                                                                        \\
+    \textbf{Notation}  & \textbf{Description}                                   \\
     \midrule
     \endfirsthead
 
     \toprule
-    \textbf{Notation}  & \textbf{Description}                                                                                                        \\
+    \textbf{Notation}  & \textbf{Description}                                   \\
     \midrule
     \endhead
 
     \midrule
-    \multicolumn{2}{r}{\emph{Continued on next page}}                                                                                                \\
+    \multicolumn{2}{r}{\emph{Continued on next page}}                           \\
     \endfoot
     \bottomrule
     \endlastfoot
-    $\mathcal{S}$      & set of water sources, $s \in \mathcal{S}$                                                                                   \\
-    $\mathcal{T}$      & set of treatment plants, $t \in \mathcal{T}$                                                                                \\
-    $\mathcal{Z}$      & set of demand zones, $z \in \mathcal{Z}$                                                                                    \\
-    $\mathcal{P}$      & set of water quality parameters, $p \in \mathcal{P}$                                                                        \\
-    $\mathcal{R}$      & set of removal processes, $r \in \mathcal{R}$                                                                               \\
-    $\mathcal{R}_t$    & all removalprocesses installed at plant $t$ regardless of what parameters they act on, $\mathcal R_t \subseteq \mathcal{R}$ \\
-    $\mathcal{R}_{tp}$ & removal processes installed at plant $t$ acting on parameter $p$, as an ordered sequence
-    $r_1, \dots, r_{n_{tp}}$ drawn from $\mathcal{R}_t$, in the order water
-    flows through them                                                                                                                               \\
-    $\mathcal{K}$       & set of treatment chemicals and additives, $c \in \mathcal{K}$                                                              \\
-    $\mathcal{K}_t$     & subset of treatment chemicals and additives available for dosing at plant $t$, with $\mathcal{K}_t \subseteq \mathcal{K}$   \\
+    $\mathcal{S}$      & set of water sources, $s \in \mathcal{S}$              \\
+    $\mathcal{T}$      & set of treatment plants, $t \in \mathcal{T}$           \\
+    $\mathcal{Z}$      & set of demand zones, $z \in \mathcal{Z}$               \\
+    $\mathcal{P}$      & set of water quality parameters, $p \in \mathcal{P}$   \\
+    $\mathcal{U}_t$    & all treatment processes at plant $t$,
+    ordered according to the flow of water through them                         \\
+    $\mathcal{R}$      & set of removal processes                               \\
+    $\mathcal{R}_t$    & subset of removal processes installed at plant $t$,
+    $\mathcal{R}_t\subseteq\mathcal{R}$ and
+    $\mathcal{R}_t\subseteq\mathcal{U}_t$                                       \\
+    $\mathcal{K}$      & set of treatment chemicals and additives,
+    $k\in\mathcal{K}$                                                           \\
+    $\mathcal{K}_t$    & subset of chemicals available for dosing at plant $t$,
+    $\mathcal{K}_t\subseteq\mathcal{K}$                                         \\
+    $\mathcal{U}_{tp}$ & ordered subsequence of $\mathcal{U}_t$
+    containing all processes that act on parameter $p$ at plant $t$,
+    denoted by $u_1,\ldots,u_{n_{tp}}$                                          \\
+    % $\mathcal{R}$      & set of removal processes, $r \in \mathcal{R}$                                                                                                                                                                        \\
+    % $\mathcal{R}_t$    & all removal processes installed at plant $t$ regardless of what parameters they act on, $\mathcal R_t \subseteq \mathcal{R}$                                                                                         \\
+    % $\mathcal{K}$      & set of treatment chemicals and additives, $k \in \mathcal{K}$                                                                                                                                                        \\
+    % $\mathcal{K}_t$    & subset of treatment chemicals and additives available for dosing at plant $t$, with $\mathcal{K}_t \subseteq \mathcal{K}$                                                                                            \\
+    % $\mathcal{U}_{tp}$ & all treatment processes at plant $t$ that act on parameter $p$, $\mathcal{U}_{tp} \subseteq \mathcal{R}_t \cup \mathcal{K}_t$, as an ordered sequence $u_1, \dots, u_{n_{tp}}$ in the order water flows through them \\
 \end{tabularx}
-$n_{tp} = |\mathcal{R}_{tp}|$ is written with the index because plants differ in how many processes they run, and how many processes in a plant act on a parameter.
-For example, a plant with three processes removing alkalinity has $n_{t, \mathrm{alk}} = 3$, while one with a single removal process diminishing turbidity alone has $n_{t, \mathrm{turb}} = 1$.
+$n_{tp} = |\mathcal{U}_{tp}|$ is written with the index because plants differ in how many processes they run, and how many processes in a plant act on a particular parameter.
+For example, a plant with three processes removing turbidity has $n_{t, \mathrm{turb}} = 3$.
 
-The plant-specific set $\mathcal{K}_t$ represents chemical availability at plant $t$.
-Unlike the parameter-specific ordered removal sequence $\mathcal{R}_{tp}$, $\mathcal{K}_t$ is an unordered subset containing only the chemicals and additives that can be dosed at plant $t$.
+The parameter-specific ordered sequence $\mathcal{U}_{tp}$ contains all processes at plant $t$ that act on parameter $p$, whether they are removal processes or chemical dosing.
 
 \subsection{Parameters}
 \begin{tabularx}{\textwidth}{@{}lXl@{}}
     % Same reason.
     \caption{Notations on input parameters}
-    \label{tab:parameters}                                                                                                                                  \\
+    \label{tab:parameters}                                                                                                                                         \\
     \toprule
-    \textbf{Notation}    & \textbf{Description}                                                                                  & \textbf{Units}           \\
+    \textbf{Notation}            & \textbf{Description}                                                                                 & \textbf{Units}           \\
     \midrule
     \endfirsthead
 
     \toprule
-    \textbf{Notation}    & \textbf{Description}                                                                                  & \textbf{Units}           \\
+    \textbf{Notation}            & \textbf{Description}                                                                                 & \textbf{Units}           \\
     \midrule
     \endhead
 
     \midrule
-    \multicolumn{3}{r}{\emph{Continued on next page}}                                                                                                       \\
+    \multicolumn{3}{r}{\emph{Continued on next page}}                                                                                                              \\
     \endfoot
 
     \bottomrule
     \endlastfoot
 
-    \multicolumn{3}{@{}l}{\emph{Demand}}                                                                                                                    \\
-    $D_{z}$              & volume of water to deliver to demand zone $z$                                                         & ML/day                   \\[0.4em]
+    \multicolumn{3}{@{}l}{\emph{Demand}}                                                                                                                           \\
+    $D_{z}$                      & volume of water to deliver to demand zone $z$                                                        & ML/day                   \\[0.4em]
     \midrule
-    \multicolumn{3}{@{}l}{\emph{Sources}}                                                                                                                   \\
+    \multicolumn{3}{@{}l}{\emph{Sources}}                                                                                                                          \\
 
-    $F_{s}$              & fixed cost of activating source $s$                                                                   & \$/day                   \\
-    $C_{s}$              & unit cost of drawing water from source $s$                                                            & \$/ML                    \\
-    $\underline{W}_{s}$  & minimum daily withdrawal from source $s$                                                              & ML/day                   \\
-    $\overline{W}_{s}$   & maximum daily withdrawal from source $s$                                                              & ML/day                   \\[0.4em]
+    $F_{s}$                      & fixed cost of activating source $s$                                                                  & \$/day                   \\
+    $C_{s}$                      & unit cost of drawing water from source $s$                                                           & \$/ML                    \\
+    $\underline{W}_{s}$          & minimum daily withdrawal from source $s$                                                             & ML/day                   \\
+    $\overline{W}_{s}$           & maximum daily withdrawal from source $s$                                                             & ML/day                   \\[0.4em]
     \midrule
-    \multicolumn{3}{@{}l}{\emph{Treatment plants}}                                                                                                          \\
-    $F_{t}$              & fixed cost of activating treatment plant $t$                                                          & \$/day                   \\
+    \multicolumn{3}{@{}l}{\emph{Treatment plants}}                                                                                                                 \\
+    $F_{t}$                      & fixed cost of activating treatment plant $t$                                                         & \$/day                   \\
 
-    $C_{t}$              & unit treatment cost at plant $t$                                                                      & \$/ML                    \\
-    $\underline{V}_{t}$  & minimum daily throughput of plant $t$                                                                 & ML/day                   \\
-    $\overline{V}_{t}$   & maximum daily throughput of plant $t$                                                                 & ML/day                   \\[0.4em]
+    $C_{t}$                      & unit treatment cost at plant $t$                                                                     & \$/ML                    \\
+    $\underline{V}_{t}$          & minimum daily throughput of plant $t$                                                                & ML/day                   \\
+    $\overline{V}_{t}$           & maximum daily throughput of plant $t$                                                                & ML/day                   \\[0.4em]
     \midrule
-    \multicolumn{3}{@{}l}{\emph{Arcs}}                                                                                                                      \\
-    $\overline{L}_{st}$  & maximum flow on the arc from source $s$ to plant $t$                                                  & ML/day                   \\
-    $\overline{L}_{tz}$  & maximum flow on the arc from plant $t$ to zone $z$                                                    & ML/day                   \\
-    $C_{st}$             & unit cost of transferring water from source $s$ to plant $t$                                          & \$/ML                    \\
-    $C_{tz}$             & unit cost of transferring water from plant $t$ to zone $z$                                            & \$/ML                    \\[0.4em]
+    \multicolumn{3}{@{}l}{\emph{Arcs}}                                                                                                                             \\
+    $\overline{L}_{st}$          & maximum flow on the arc from source $s$ to plant $t$                                                 & ML/day                   \\
+    $\overline{L}_{tz}$          & maximum flow on the arc from plant $t$ to zone $z$                                                   & ML/day                   \\
+    $C_{st}$                     & unit cost of transferring water from source $s$ to plant $t$                                         & \$/ML                    \\
+    $C_{tz}$                     & unit cost of transferring water from plant $t$ to zone $z$                                           & \$/ML                    \\[0.4em]
     \midrule
-    \multicolumn{3}{@{}l}{\emph{Water quality}}                                                                                                             \\
-    $Q_{sp}$             & value of quality parameter $p$ in source $s$                                                          & units of $p$             \\
-    $\underline{Q}_{p}$  & lower regulatory limit for parameter $p$                                                              & units of $p$             \\
-    $\overline{Q}_{p}$   & upper regulatory limit for parameter $p$                                                              & units of $p$             \\
-    $\underline{I}_{tp}$ & minimum value of $p$ that plant $t$ can accept                                                        & units of $p$             \\
-    $\overline{I}_{tp}$  & maximum value of $p$ that plant $t$ can accept                                                        & units of $p$             \\[0.4em]
+    \multicolumn{3}{@{}l}{\emph{Water quality}}                                                                                                                    \\
+    $Q_{sp}$                     & value of quality parameter $p$ in source $s$                                                         & units of $p$             \\
+    $\underline{Q}_{p}$          & lower regulatory limit for parameter $p$                                                             & units of $p$             \\
+    $\overline{Q}_{p}$           & upper regulatory limit for parameter $p$                                                             & units of $p$             \\
+    $\underline{I}_{tp}$         & minimum value of $p$ that plant $t$ can accept                                                       & units of $p$             \\
+    $\overline{I}_{tp}$          & maximum value of $p$ that plant $t$ can accept                                                       & units of $p$             \\[0.4em]
     \midrule
-    \multicolumn{3}{@{}l}{\emph{Removal processes}}                                                                                                         \\
-    $F_{tr}$             & fixed daily cost of operating process $r$ at plant $t$                                                & \$/day                   \\
-    $C_{trp}$            & cost per unit of load of $p$ removed by process $r$ at plant $t$                                      & \$/(units of $p\cdot$ML) \\
-    $H_{trp}$            & maximum fraction of the load of $p$ removable by process $r$ at plant $t$, with $0 \le H_{trp} \le 1$ & ---                      \\[0.4em]
+    \multicolumn{3}{@{}l}{\emph{Treatment processes}}                                                                                                              \\
+    $F_{tu}$                     & fixed daily cost of operating process $u \in \mathcal{U}_{t}$ at plant $t$                           & \$/day                   \\
     \midrule
-    \multicolumn{3}{@{}l}{\emph{Chemical dosing}}                                                                                                             \\
-    $C^{\mathrm{chem}}_{tc}$ & unit purchase cost of chemical $c$ at plant $t$                                                    & \$/kg                    \\
-    $\underline{\rho}_{tc}$ & minimum dose rate when chemical $c$ is active at plant $t$                                         & mg/L                     \\
-    $\overline{\rho}_{tc}$  & maximum dose rate of chemical $c$ at plant $t$                                                       & mg/L                     \\
-    $\eta_{cp}$          & effect on quality parameter $p$ per unit mass of chemical $c$                                           & $((\text{units of }p)\cdot\text{ML})/\text{kg}$ \\
+    \multicolumn{3}{@{}l}{\emph{Removal processes}}                                                                                                                \\
+    $C_{tup}$                    & cost per unit of load of $p$ removed by process $u\in\mathcal U_{tp} \cap \mathcal R_t$ at plant $t$ & \$/(units of $p\cdot$ML) \\
+    $H_{tup}$                    & maximum fraction of the load of $p$ removable
+    by process $u\in\mathcal U_{tp} \cap \mathcal R_t$ at plant $t$,
+    with $0\le H_{tup}\le 1$     & ---                                                                                                                             \\[0.4em]
+    \midrule
+    \multicolumn{3}{@{}l}{\emph{Chemical dosing processes}}                                                                                                        \\
+    $k_{tu}$                     & chemical used by dosing process
+    $u\in\mathcal U_t\setminus\mathcal R_t$ at plant $t$,
+    with $k_{tu}\in\mathcal K_t$ & ---                                                                                                                             \\
+    $C^{\mathrm{chem}}_{tu}$     & unit purchase cost of the
+    chemical used by process $u$ at plant $t$
+                                 & \$/kg                                                                                                                           \\
+    $\underline{\rho}_{tu}$      & minimum dose rate when dosing
+    process $u$ is active at plant $t$
+                                 & mg/L                                                                                                                            \\
+    $\overline{\rho}_{tu}$       & maximum dose rate of dosing
+    process $u$ at plant $t$, with $0\le\underline{\rho}_{tu}\le\overline{\rho}_{tu}$
+                                 & mg/L                                                                                                                            \\
+    $\eta_{kp}$                  & effect on quality parameter $p$ per unit mass of chemical $k$
+                                 & $((\text{units of }p)\cdot\text{ML})/\text{kg}$                                                                                 \\
 \end{tabularx}
 Costs and limits are treated as fixed.
 The units of a quality parameter depend on $p$ (e.g.\ mg/L, NTU).
 Quality parameters that are not approximately linear in their natural units are represented using transformed quantities chosen to support linear blending within the MILP.
-For $p=\mathrm{pH}$, the MILP uses scaled hydrogen ion concentration in nmol/L rather than raw pH units; the source values and corresponding inlet and regulatory bounds are all represented on this same scale.
 
 The inlet limits $\underline{I}_{tp}$ and $\overline{I}_{tp}$ bound the same physical quantity as the regulatory limits $\underline{Q}_{p}$ and $\overline{Q}_{p}$, but they have different meanings.
 $I$ is what a plant can accept, while $Q$ denotes the standards that the water must meet after treatment before reaching the demand zone.
 
-$C_{trp}$ is charged per unit of load removed.
+The fixed operating cost $F_{tu}$ applies to all treatment processes $u\in\mathcal U_t$, including both removal and chemical dosing.
+
+$C_{tup}$ is charged per unit of load removed.
 When $p$ is represented as a concentration, multiplying concentration by volume gives a quantity proportional to mass, subject to consistent units.
 For parameters such as turbidity measured in NTU, the cost is per NTU$\cdot$ML, which is not a mass; however, we assume it correlates to the mass of sediment that would produce that level of turbidity.
 
-The plant-specific chemical parameters $C^{\mathrm{chem}}_{tc}$, $\underline{\rho}_{tc}$ and $\overline{\rho}_{tc}$ are defined only for $c \in \mathcal{K}_t$.
-The coefficient $\eta_{cp}$ is defined for chemical quality pairs $c \in \mathcal{K}$ and $p \in \mathcal{P}$; unsupported linear relationships are represented by setting $\eta_{cp}=0$.
-For chemical dosing, $\underline{\rho}_{tc}$ and $\overline{\rho}_{tc}$ are concentration based operating bounds, while the optimisation variable introduced below is the total chemical mass used per day.
-The coefficient $\eta_{cp}$ converts chemical mass into the same load units used by the water-quality formulation.
-When chemical $c$ has no supported linear effect on parameter $p$, $\eta_{cp}$ is set to zero.
-Direct pH adjustment is not represented by a constant linear chemical effect coefficient in this formulation.
+Each chemical dosing process $u\in\mathcal U_t\setminus\mathcal R_t$ is associated with a single chemical $k_{tu}\in\mathcal K_t$.
+The same chemical may be used by multiple processes within the treatment sequence.
 
 \subsection{Decision variables}
 
-\begin{tabularx}{\textwidth}{@{}llll@{}}
-    % Same reason.
+\begin{tabularx}{\textwidth}{@{}llXl@{}}
     \caption{Notations on decision variables}
-    \label{tab:variables}                                                                                                                       \\
+    \label{tab:variables}                                                                                                                                                                        \\
     \toprule
-    \textbf{Notation} & \textbf{Domain}             & \textbf{Description}                                        & \textbf{Units}              \\
+    \textbf{Notation} & \textbf{Domain}                                                                     & \textbf{Description}                                              & \textbf{Units} \\
     \midrule
     \endfirsthead
 
     \toprule
-    \textbf{Notation} & \textbf{Domain}             & \textbf{Description}                                        & \textbf{Units}              \\
+    \textbf{Notation} & \textbf{Domain}                                                                     & \textbf{Description}                                              & \textbf{Units} \\
     \midrule
     \endhead
 
     \midrule
-    \multicolumn{4}{r}{\emph{Continued on next page}}                                                                                           \\
+    \multicolumn{4}{r}{\emph{Continued on next page}}                                                                                                                                            \\
     \endfoot
 
     \bottomrule
     \endlastfoot
 
-    \multicolumn{4}{@{}l}{\emph{Sources}}                                                                                                       \\
-    $\alpha_{s}$      & $\{0,1\}$                   & $1$ if source $s$ is activated                              & ---                         \\
-    $a_{s}$           & $\ge 0$                     & volume drawn from source $s$                                & ML/day                      \\[0.4em]
+    \multicolumn{4}{@{}l}{\emph{Sources}}                                                                                                                                                        \\
+    $\alpha_{s}$      & $\{0,1\}$                                                                           & $1$ if source $s$ is activated                                    & ---            \\
+    $a_{s}$           & $\ge 0$                                                                             & volume drawn from source $s$                                      & ML/day         \\[0.4em]
     \midrule
-    \multicolumn{4}{@{}l}{\emph{Treatment plants}}                                                                                              \\
-    $\beta_{t}$       & $\{0,1\}$                   & $1$ if plant $t$ is activated                               & ---                         \\[0.4em]
+    \multicolumn{4}{@{}l}{\emph{Treatment plants}}                                                                                                                                               \\
+    $\beta_{t}$       & $\{0,1\}$                                                                           & $1$ if plant $t$ is activated                                     & ---            \\[0.4em]
     \midrule
-    \multicolumn{4}{@{}l}{\emph{Arcs}}                                                                                                          \\
-    $b_{st}$          & $\ge 0$                     & volume of water from source $s$ to plant $t$                & ML/day                      \\
-    $c_{tz}$          & $\ge 0$                     & volume of water from plant $t$ to demand zone $z$           & ML/day                      \\[0.4em]
+    \multicolumn{4}{@{}l}{\emph{Arcs}}                                                                                                                                                           \\
+    $b_{st}$          & $\ge 0$                                                                             & volume of water from source $s$ to plant $t$                      & ML/day         \\
+    $c_{tz}$          & $\ge 0$                                                                             & volume of water from plant $t$ to demand zone $z$                 & ML/day         \\[0.4em]
     \midrule
-    \multicolumn{4}{@{}l}{\emph{Removal processes}}                                                                                             \\
-    $\sigma_{tr}$     & $\{0,1\}$                   & $1$ if removal process $r$ is operated at plant $t$         & ---                         \\
-    $e_{trp}$         & $\ge 0$                     & load of parameter $p$ removed by process $r$ at plant $t$   & (units of $p$)$\cdot$ML/day \\[0.4em]
+    \multicolumn{4}{@{}l}{\emph{Treatment processes}}                                                                                                                                            \\
+    $\sigma_{tu}$     & $\{0,1\}$
+                      & $1$ if process $u\in\mathcal U_t$ is operated at plant $t$
+                      & ---                                                                                                                                                                      \\[0.4em]
     \midrule
-    \multicolumn{4}{@{}l}{\emph{Water quality loads}}                                                                                              \\
-    $\ell^i_{tp}$     & $\ge 0$                     & quality load of parameter $p$ at treatment stage $i$ at plant $t$
-                      & (units of $p$)$\cdot$ML/day                                                                                             \\[0.4em]
+    \multicolumn{4}{@{}l}{\emph{Removal processes}}                                                                                                                                              \\
+    $e_{tup}$         & $\ge 0$
+                      & load of parameter $p$ removed by process $u\in\mathcal U_{tp} \cap \mathcal{R}_{t}$
+    at plant $t$
+                      & (units of $p$)$\cdot$ML/day                                                                                                                                              \\[0.4em]
     \midrule
-    \multicolumn{4}{@{}l}{\emph{Chemical dosing}}                                                                                              \\
-    $\kappa_{tc}$     & $\{0,1\}$                   & $1$ if chemical $c$ is actively dosed at plant $t$          & ---                         \\
-    $m_{tc}$          & $\ge 0$                     & mass of chemical $c$ dosed at plant $t$                     & kg/day                      \\
+    \multicolumn{4}{@{}l}{\emph{Chemical dosing}}                                                                                                                                                \\
+    $m_{tu}$          & $\ge 0$
+                      & mass of chemical $k_{tu}$ dosed by process
+    $u\in\mathcal U_t\setminus\mathcal R_t$ at plant $t$
+                      & kg/day                                                                                                                                                                   \\[0.4em]
+    \midrule
+    \multicolumn{4}{@{}l}{\emph{Water quality loads}}                                                                                                                                            \\
+    $\ell^i_{tp}$     & $\ge 0$                                                                             & quality load of parameter $p$ at treatment stage $i$ at plant $t$
+                      & (units of $p$)$\cdot$ML/day                                                                                                                                              \\
 \end{tabularx}
-$\sigma_{tr}$ and $e_{trp}$ are defined only for $r \in \mathcal{R}_{tp}$.
-The load variable $\ell^i_{tp}$ is defined for $i=0,\dots,n_{tp}+1$.
-Stage $i=0$ represents the incoming quality load, stages $i=1,\dots,n_{tp}$ represent the loads remaining after the parameter-specific removal processes, and stage $i=n_{tp}+1$ represents the final treated load after supported chemical additions.
-Since we have $\mathcal{R}_{tp} = (r_1, \dots, r_{n_{tp}})$ (Table~\ref{tab:sets}), the process at removal stage $i$ is $r_i$:
-variables are indexed by the process itself, so $e_{t r_i p}$ is the same variable as $e_{trp}$ with $r = r_i$.
+The load variable $\ell^i_{tp}$ is defined for $i=0,\ldots,n_{tp}$, where stage $i=0$ represents the incoming quality load and stage $i\geq 1$ represents the load after process $u_i$ in $\mathcal U_{tp}$.
 
-The chemical variables $\kappa_{tc}$ and $m_{tc}$ are defined only for $c \in \mathcal{K}_t$.
-This avoids introducing chemical decision variables for chemicals that are not available at plant $t$.
-The chemical mass variable $m_{tc}$ is used instead of dose concentration as the primary optimisation variable.
+Since we have $\mathcal U_{tp}=(u_1,\ldots,u_{n_{tp}})$ (Table~\ref{tab:sets}), the process at treatment stage $i$ is $u_i$:
+variables are indexed by the process itself rather than its position in the sequence.
+For a removal process, $e_{tu_i p}$ denotes the variable $e_{tup}$ with $u=u_i$; for a chemical dosing process, $m_{tu_i}$ denotes $m_{tu}$ with $u=u_i$.
+
+The chemical mass variable $m_{tu}$ is used instead of dose concentration as the primary optimisation variable.
 This keeps chemical cost and supported quality load additions linear.
 The corresponding dose rate in mg/L is recovered after optimisation from the solved chemical mass and plant throughput.
 
@@ -280,11 +310,13 @@ The corresponding dose rate in mg/L is recovered after optimisation from the sol
 Minimise total cost over a single period.
 
 Costs are grouped according to the part of the network to which they belong:
-sources, arcs, plants, removal processes, and chemical dosing.
+sources, arcs, plants and treatment processes.
 Sources and plants carry fixed activation costs and variable costs based on the volume handled.
-Removal processes carry a fixed operating cost and a variable cost based on the load removed.
-Chemical dosing is charged according to the mass of each chemical used, reflecting the economic trade-off between treatment performance and chemical consumption \cite{Li2022CoagulantDose}.
-Arcs are charged on flow volume only, since the model does not currently assign a fixed cost to activating a link.
+
+All treatment processes carry a fixed operating cost.
+Removal processes additionally carry a variable cost based on the load removed, while chemical dosing processes carry a variable cost based on the mass of chemical dosed, reflecting the economic trade-off between treatment performance and chemical consumption \cite{Li2022CoagulantDose}.
+
+Arcs are charged on flow volume only, since the model does not currently assign a fixed cost to activating a particular arc.
 
 The removal and chemical costs make source blending an economic decision rather than purely a feasibility problem.
 A source requiring greater contaminant removal or additional chemical adjustment may incur a higher treatment cost than a source whose raw quality is naturally closer to the required outlet limits.
@@ -292,41 +324,28 @@ A source requiring greater contaminant removal or additional chemical adjustment
     \begin{aligned}
         \min \quad
                      & \sum_{s \in \mathcal{S}}
-        F_s \alpha_s &                          & \text{source fixed cost} \\
-        + \; & \sum_{s \in \mathcal{S}} C_s a_s & & \text{source draw cost} \\
-        + \; & \sum_{t \in \mathcal{T}} F_t \beta_t & & \text{plant fixed cost} \\
-        + \; & \sum_{t \in \mathcal{T}} C_t \sum_{s \in \mathcal{S}} b_{st} & & \text{plant throughput cost} \\
-        + \; & \sum_{s \in \mathcal{S}} \sum_{t \in \mathcal{T}} C_{st}\, b_{st}
-              + \sum_{t \in \mathcal{T}} \sum_{z \in \mathcal{Z}} C_{tz}\, c_{tz}
-              & & \text{arc transfer cost} \\
-        + \; & \sum_{t \in \mathcal{T}} \sum_{r \in \mathcal{R}_t} F_{tr} \sigma_{tr}
-              & & \text{removal process fixed cost} \\
-        + \; & \sum_{t \in \mathcal{T}} \sum_{p \in \mathcal{P}} \sum_{r \in \mathcal{R}_{tp}}
-              C_{trp}\, e_{trp}
-              & & \text{removal cost} \\
-        + \; & \sum_{t \in \mathcal{T}} \sum_{c \in \mathcal{K}_t}
-              C^{\mathrm{chem}}_{tc}\, m_{tc}
-              & & \text{chemical dosing cost}
-    \end{aligned}
-\end{equation}
+        F_s \alpha_s &                          & \text{source fixed cost} \\ + \; & \sum_{s \in \mathcal{S}} C_s a_s & & \text{source draw cost} \\ + \; & \sum_{t \in \mathcal{T}} F_t \beta_t & & \text{plant fixed cost} \\ + \; & \sum_{t \in \mathcal{T}} C_t \sum_{s \in \mathcal{S}} b_{st} & & \text{plant throughput cost} \\ + \; & \sum_{s \in \mathcal{S}} \sum_{t \in \mathcal{T}} C_{st}\, b_{st} + \sum_{t \in \mathcal{T}} \sum_{z \in \mathcal{Z}} C_{tz}\, c_{tz} & & \text{arc transfer cost} \\ + \; & \sum_{t\in\mathcal T}\sum_{u\in\mathcal U_t} F_{tu}\sigma_{tu} & & \text{process fixed cost} \\ + \; & \sum_{t\in\mathcal T}\sum_{p\in\mathcal P} \sum_{u\in\mathcal U_{tp}\cap\mathcal R_t} C_{tup}\,e_{tup} & & \text{removal cost} \\ + \; & \sum_{t\in\mathcal T} \sum_{u\in\mathcal U_t\setminus\mathcal R_t} C^{\mathrm{chem}}_{tu}\,m_{tu} & & \text{chemical dosing cost}\end{aligned} \end{equation}
 
 \section{Constraints} \label{sec:constraints} \paragraph{Non-negativity.}
 All continuous variables must be non-negative.
 \begin{equation}\label{eq:nonnegativity}
-\begin{aligned}
-    a_s &\ge 0,
-    && \forall s \in \mathcal{S},\\
-    b_{st} &\ge 0,
-    && \forall s \in \mathcal{S},\ \forall t \in \mathcal{T},\\
-    c_{tz} &\ge 0,
-    && \forall t \in \mathcal{T},\ \forall z \in \mathcal{Z},\\
-    e_{trp} &\ge 0,
-    && \forall t \in \mathcal{T},\ \forall p \in \mathcal{P},\ \forall r \in \mathcal{R}_{tp},\\
-    \ell^i_{tp} &\ge 0,
-    && \forall t \in \mathcal{T},\ \forall p \in \mathcal{P},\ i=0,\dots,n_{tp}+1,\\
-    m_{tc} &\ge 0,
-    && \forall t \in \mathcal{T},\ \forall c \in \mathcal{K}_t.
-\end{aligned}
+    \begin{aligned}
+        a_s         & \ge 0,
+                    &        & \forall s \in \mathcal{S},                             \\
+        b_{st}      & \ge 0,
+                    &        & \forall s \in \mathcal{S},\ \forall t \in \mathcal{T}, \\
+        c_{tz}      & \ge 0,
+                    &        & \forall t \in \mathcal{T},\ \forall z \in \mathcal{Z}, \\
+        e_{tup}     & \ge 0,
+                    &        & \forall t\in\mathcal T,\ \forall p\in\mathcal P,\
+        \forall u\in\mathcal U_{tp}\cap\mathcal R_t,                                  \\
+        \ell^i_{tp} & \ge 0,
+                    &        & \forall t\in\mathcal T,\ \forall p\in\mathcal P,\
+        i=0,\ldots,n_{tp},                                                            \\
+        m_{tu}      & \ge 0,
+                    &        & \forall t\in\mathcal T,\
+        \forall u\in\mathcal U_t\setminus\mathcal R_t.
+    \end{aligned}
 \end{equation}
 
 \paragraph{Demand satisfaction.}
@@ -407,114 +426,149 @@ When a plant $t$ has no meaningful limit on the incoming $p$, the pair is neutra
 where $\overline{I}_{tp}$ represents the maximum value of $p$ among the sources that can reach $t$.
 Since the source values are non-negative, a volume-weighted blend cannot fall below zero or exceed the largest value among its inputs, so neither bound can be violated.
 
-\paragraph{Removal process load balance.}
-Water passes through the plant's removal processes sequentially, so each process acts on the load remaining after the preceding process.
+\paragraph{Treatment process activation.}
+A treatment process can operate only if its plant is active.
+\begin{equation}\label{eq:process_activation}
+    \sigma_{tu}\le \beta_t, \qquad \forall t\in\mathcal T,\ \forall u\in\mathcal U_t.
+\end{equation}
+
+\paragraph{Treatment process load balance.}
+Water passes through the plant's treatment processes sequentially, so each process acts on the load remaining after the preceding process.
 Denoting the load of $p$ that remains after the $i$-th process as $\ell^i_{tp}$, the load that enters the first process is what comes from the sources:
-\begin{equation}\label{eq:removal_process_initial}
-    \ell^0_{tp} = \sum_{s \in \mathcal{S}}
-    Q_{sp}\, b_{st}, \qquad \forall t \in \mathcal{T},\ \forall p \in \mathcal{P}.
+\begin{equation}\label{eq:treatment_process_initial}
+    \ell^0_{tp} = \sum_{s\in\mathcal S}
+    Q_{sp}b_{st}, \qquad \forall t\in\mathcal T,\ \forall p\in\mathcal P.
 \end{equation}
-Each process $r_{i}$ removes some of what it receives and passes on the rest:
-\begin{equation}\label{eq:removal_process_balance}
-    \ell^i_{tp} = \ell^{i-1}_{tp} - e_{t r_i p},
-    \qquad \forall t \in \mathcal{T},\ \forall p \in \mathcal{P},\ i = 1, \dots, n_{tp}.
+The load after process $u_i$ depends on whether it is a removal or chemical dosing process:
+\begin{equation}\label{eq:treatment_process_balance}
+    \ell^i_{tp} =
+    \begin{cases}
+        \ell^{i-1}_{tp}-e_{tu_i p},               & u_i\in\mathcal R_t,                      \\
+        \ell^{i-1}_{tp}+\eta_{k_{tu_i}p}m_{tu_i}, & u_i\in\mathcal U_t\setminus\mathcal R_t,
+    \end{cases} \qquad \forall t\in\mathcal T,\ \forall p\in\mathcal P,\ i=1,\ldots,n_{tp}.
 \end{equation}
-The load remaining after the final relevant removal process is  $\ell^{n_{tp}}_{tp}$.
+
+The load remaining after the final relevant treatment process is $\ell^{n_{tp}}_{tp}$.
+If $\mathcal U_{tp}=\emptyset$, the final load is simply $\ell^0_{tp}$.
 
 \paragraph{Removal capability.}
-Each process removes no more than a fixed fraction $H_{t r_i p}$ of the arriving load, based on what was passed on by the previous process rather than the total load that arrived at the plant.
+Since $0\le H_{tu_i p}\le 1$, each removal process cannot remove more than the load entering that process.
 Modelling a removal process as a fixed fraction of the incoming load is inspired by the wastewater treatment network literature \cite{castro2007, castro2009}.
 \begin{equation}\label{eq:removal_capability}
-    e_{t r_i p} \le H_{t r_i p}\, \ell^{i-1}_{tp},
-    \qquad \forall t \in \mathcal{T},\ \forall p \in \mathcal{P},\ i = 1, \dots, n_{tp}.
+    e_{t u_i p} \le H_{t u_i p}\, \ell^{i-1}_{tp},
+    \qquad \forall t \in \mathcal{T},\ \forall p \in \mathcal{P},\ i = 1, \dots, n_{tp} \text{ such that } u_i \in \mathcal{R}_t.
 \end{equation}
-Setting $H_{trp} = 0$ expresses that process $r$ does not act on parameter $p$.
-By \eqref{eq:nonnegativity} and \eqref{eq:removal_process_balance}, no combination of processes can remove more than the load that arrived, and the series behaviour is enforced process by process.
+Setting $H_{tu_{i}p} = 0$ expresses that process $r$ does not act on parameter $p$.
+By \eqref{eq:nonnegativity} and \eqref{eq:treatment_process_balance}, no combination of processes can remove more than the load that arrived, and the series behaviour is enforced process by process.
 
 \paragraph{Removal activation.}
 No removal occurs unless the removal process is active.
-The coefficient is the maximum load the process could ever remove.
-The constraint forces $e_{tr_ip}=0$ when $\sigma_{tr_i}=0$; when $\sigma_{tr_i}=1$, it reduces to a valid upper bound on the maximum removable load and therefore does not further restrict the feasible removal, formal derivations for $\sigma_{tr_i} = 1$ is given below.
+The coefficient is an upper bound on the maximum removable load.
+The constraint forces $e_{tu_i p}=0$ when $\sigma_{tu_i}=0$; when $\sigma_{tu_i}=1$, it reduces to a valid upper bound on the maximum removable load and therefore does not further restrict feasible removal.
+Formal derivations for $\sigma_{tu_i} = 1$ are given below.
 
-At most $\overline{I}_{tp}\overline{V}_t$ of $p$ can reach plant $t$, being the highest concentration it will accept multiplied by the maximum volume it can process daily, and the process can remove at most the fraction $H_{t r_i p}$ of that amount.
+At most $\overline I_{tp}\overline V_t$ of $p$ can reach plant $t$.
+However, preceding chemical dosing processes may increase this load, so their maximum positive contributions must also be accounted for. Define:
+\begin{equation}\label{eq:removal_big_m}
+    M_{tu_i p} = H_{tu_i p} \left( \underbrace{\overline I_{tp}\overline V_t}_{\text{maximum inlet load}} + \underbrace{\sum_{\substack{1\le j<i\\u_j\in\mathcal U_t\setminus\mathcal R_t}} \max\{0,\eta_{k_{tu_j}p}\} \overline\rho_{tu_j}\overline V_t}_{\text{maximum preceding chemical additions}}\right).
+\end{equation}
+Process $u_i$ can remove at most the fraction $H_{tu_i p}$ of this combined load, giving the upper bound $M_{tu_i p}$.
+Multiplying this bound by $\sigma_{tu_i}$ ensures that removal can occur only when the process is active:
 \begin{equation}\label{eq:removal_activation}
-    e_{t r_i p} \le H_{t r_i p}\, \overline{I}_{tp}\, \overline{V}_t\, \sigma_{t r_i},
-    \qquad \forall t \in \mathcal{T},\ \forall p \in \mathcal{P},\ i = 1, \dots, n_{tp}.
+    e_{tu_i p}\le M_{tu_i p}\sigma_{tu_i}, \qquad \forall t\in\mathcal T,\ \forall p\in\mathcal P,\ i=1,\ldots,n_{tp} \text{ such that } u_i\in\mathcal R_t.
 \end{equation}
-A larger coefficient would still be valid, but it would unnecessarily expand the feasible region of the LP relaxation~\cite{jstorMP}.
-This is why, where a plant does not have a genuine inlet limit on $p$, $\overline{I}_{tp}$ is adjusted to the maximum value that the sources are capable of producing instead of being set to an arbitrarily large number.
+A larger coefficient would still be valid, but could unnecessarily expand the feasible region of the LP relaxation~\cite{jstorMP}.
+This is why, where a plant does not have a genuine inlet limit on $p$, $\overline I_{tp}$ is set to the maximum value among the sources that can reach plant $t$, rather than an arbitrarily large number.
 
-One may notice that, $\sigma_{t r_i} = 1$, \eqref{eq:removal_activation} is immediately attained:
-\begin{equation*}
-    e_{t r_i p}
-    ~ \underbrace{\le H_{t r_i p}\,\ell^{i-1}_{tp}}_{\eqref{eq:removal_capability}}
-    ~ \underbrace{\le H_{t r_i p}\,\ell^{0}_{tp}}_{\eqref{eq:removal_process_balance}}
-    ~ \underbrace{\le H_{t r_i p} \sum_{s \in \mathcal S}
-        Q_{sp} b_{st}}_{\eqref{eq:removal_process_initial}} ~ \underbrace{\le H_{t r_i p}\,\overline{I}_{tp} \sum_{s \in \mathcal{S}} b_{st}}_{\eqref{eq:inlet_treatability}} ~ \underbrace{\le H_{t r_i p}\,\overline{I}_{tp}\,\overline{V}_t \beta_t}_{\eqref{eq:plant_capacity}}, \end{equation*} so \eqref{eq:removal_activation} restricts the model only through $\sigma_{t r_i} = 0$.
-
-
-\paragraph{Integration with the chemical treatment stage.}
-The removal-process equations above are retained unchanged.
-When chemical dosing is enabled, $\ell^{n_{tp}}_{tp}$ is the load passed from the removal process sequence to the subsequent chemical treatment stage; the final plant outlet load is defined below as $\ell^{n_{tp}+1}_{tp}$.
-
-\paragraph{Chemical dosing activation.}
-Chemical availability is represented directly by the plant specific set $\mathcal{K}_t$, so no separate availability parameter is required.
-For each $c \in \mathcal{K}_t$, dosing can occur only when plant $t$ is active.
-The binary variable $\kappa_{tc}$ therefore satisfies
-\begin{equation}\label{eq:chemical_activation}
-    \kappa_{tc} \le \beta_t,
-    \qquad
-    \forall t \in \mathcal{T},\ \forall c \in \mathcal{K}_t.
-\end{equation}
+\begin{align*}
+    e_{tu_i p}
+     & \le H_{tu_i p}\ell^{i-1}_{tp}
+     &                               & \text{removal capability } \eqref{eq:removal_capability}  \\
+     & =
+    H_{tu_i p}\left(
+    \ell^0_{tp}
+    -\sum_{\substack{1\le j<i\\u_j\in\mathcal R_t}}
+    e_{tu_j p}
+    +\sum_{\substack{1\le j<i\\
+             u_j\in\mathcal U_t\setminus\mathcal R_t}}
+    \eta_{k_{tu_j}p}m_{tu_j}
+    \right)
+     &                               & \text{load balance } \eqref{eq:treatment_process_balance} \\
+     & \le
+    H_{tu_i p}\left(
+    \ell^0_{tp}
+    +\sum_{\substack{1\le j<i\\
+             u_j\in\mathcal U_t\setminus\mathcal R_t}}
+    \max\{0,\eta_{k_{tu_j}p}\}m_{tu_j}
+    \right)
+     &                               & \text{non-negativity } \eqref{eq:nonnegativity}           \\
+     & \le
+    H_{tu_i p}\left(
+    \overline I_{tp}
+    +\sum_{\substack{1\le j<i\\
+             u_j\in\mathcal U_t\setminus\mathcal R_t}}
+    \max\{0,\eta_{k_{tu_j}p}\}\overline\rho_{tu_j}
+    \right)
+    \sum_{s\in\mathcal S}b_{st}
+     &                               & \begin{aligned}
+                                            & \text{initial load, inlet and dose bounds} \\
+                                            & \eqref{eq:treatment_process_initial},
+                                           \eqref{eq:inlet_treatability},
+                                           \eqref{eq:chemical_dose_upper}
+                                       \end{aligned}         \\
+     & \le
+    H_{tu_i p}\overline V_t
+    \left(
+    \overline I_{tp}
+    +\sum_{\substack{1\le j<i\\
+             u_j\in\mathcal U_t\setminus\mathcal R_t}}
+    \max\{0,\eta_{k_{tu_j}p}\}\overline\rho_{tu_j}
+    \right)\beta_t
+     &                               & \text{plant capacity } \eqref{eq:plant_capacity}          \\
+     & = M_{tu_i p}\beta_t
+     &                               & \text{definition of }
+    M_{tu_i p}\ \eqref{eq:removal_big_m}                                                         \\ & \le M_{tu_i p} & & \beta_t\in\{0,1\}.
+\end{align*}
+Therefore, \eqref{eq:removal_activation} restricts the model only when $\sigma_{t u_i} = 0$.
 
 \paragraph{Chemical dose bounds.}
-The optimisation uses chemical mass $m_{tc}$ in kg/day as the decision variable, while plant operating limits are expressed as dose rates in mg/L.
-Since
-\[
-1\ \mathrm{mg/L} \times 1\ \mathrm{ML/day} = 1\ \mathrm{kg/day},
-\]
-the dose-rate bounds can be linked directly to the plant throughput $\sum_s b_{st}$.
+The optimisation uses chemical mass $m_{tu}$ in kg/day as the decision variable, while plant operating limits are expressed as dose rates in mg/L.
+Since \[ 1\ \mathrm{mg/L} \times 1\ \mathrm{ML/day} = 1\ \mathrm{kg/day}, \] the dose-rate bounds can be linked directly to the plant throughput $\sum_s b_{st}$.
 
 The upper dose rate is enforced by
 \begin{equation}\label{eq:chemical_dose_upper}
-    m_{tc}
+    m_{tu}
     \le
-    \overline{\rho}_{tc}
+    \overline{\rho}_{tu}
     \sum_{s \in \mathcal{S}} b_{st},
     \qquad
-    \forall t \in \mathcal{T},\ \forall c \in \mathcal{K}_t.
+    \forall t \in \mathcal{T},\ \forall u \in \mathcal{U}_t\setminus\mathcal{R}_t.
 \end{equation}
 Chemical mass is forced to zero when dosing is inactive by
 \begin{equation}\label{eq:chemical_mass_activation}
-    m_{tc}
+    m_{tu}
     \le
-    \overline{\rho}_{tc}\,\overline{V}_t\,\kappa_{tc},
+    \overline{\rho}_{tu}\,\overline{V}_t\,\sigma_{tu},
     \qquad
-    \forall t \in \mathcal{T},\ \forall c \in \mathcal{K}_t.
+    \forall t \in \mathcal{T},\ \forall u \in \mathcal{U}_t\setminus\mathcal{R}_t.
 \end{equation}
 When a positive minimum operating dose is specified, it is enforced only when dosing is active:
 \begin{equation}\label{eq:chemical_dose_lower}
-    m_{tc}
+    m_{tu}
     \ge
-    \underline{\rho}_{tc}
+    \underline{\rho}_{tu}
     \sum_{s \in \mathcal{S}} b_{st}
     -
-    \overline{\rho}_{tc}\,\overline{V}_t\,(1-\kappa_{tc}),
+    \overline{\rho}_{tu}\,\overline{V}_t\,(1-\sigma_{tu}),
     \qquad
-    \forall t \in \mathcal{T},\ \forall c \in \mathcal{K}_t.
+    \forall t \in \mathcal{T},\ \forall u \in \mathcal{U}_t\setminus\mathcal{R}_t.
 \end{equation}
-When $\kappa_{tc}=1$, constraints~\eqref{eq:chemical_dose_upper} and~\eqref{eq:chemical_dose_lower} reduce to the required operating dose range.
-When $\kappa_{tc}=0$, constraint~\eqref{eq:chemical_mass_activation} forces $m_{tc}=0$, while the minimum dose requirement is relaxed.
-If no minimum operating dose is required, $\underline{\rho}_{tc}$ is set to zero.
-In this case, and provided that no other chemical specific on/off condition is required, $\kappa_{tc}$ may be omitted from the implementation.
-The binary variable $\kappa_{tc}$ is retained in the general formulation because some chemicals may require a positive minimum operating dose.
-This allows chemical dosing to remain optional: when $\kappa_{tc}=1$, the specified minimum dose must be satisfied, while when $\kappa_{tc}=0$, no chemical is dosed.
 
 For reporting after optimisation, the realised dose rate is recovered as
 \begin{equation}\label{eq:chemical_dose_reporting}
-    \rho^{\mathrm{dose}}_{tc}
+    \rho^{\mathrm{dose}}_{tu}
     =
-    \frac{m_{tc}}
+    \frac{m_{tu}}
     {\sum_{s \in \mathcal{S}} b_{st}},
     \qquad
     \text{when }
@@ -522,73 +576,89 @@ For reporting after optimisation, the realised dose rate is recovered as
 \end{equation}
 This division is performed only in post processing and is not part of the MILP.
 
-\paragraph{Chemical quality load contribution.}
-The formulation assumes that chemical dosing occurs as a separate treatment stage following the ordered parameter specific removal sequence $\mathcal{R}_{tp}$.
-For each supported chemical quality relationship, $\eta_{cp}m_{tc}$ is the load of quality parameter $p$ contributed by chemical $c$ at plant $t$.
-The final treatment stage load extends the existing load sequence by one stage:
-\begin{equation}\label{eq:final_treatment_load}
-    \ell^{n_{tp}+1}_{tp}
-    =
-    \ell^{n_{tp}}_{tp}
-    +
-    \sum_{c \in \mathcal{K}_t} \eta_{cp} m_{tc},
-    \qquad
-    \forall t \in \mathcal{T},\ \forall p \in \mathcal{P}.
-\end{equation}
-If $\mathcal{R}_{tp}=\varnothing$, then $n_{tp}=0$ and the final stage becomes
-\[
-\ell^1_{tp}
-=
-\ell^0_{tp}
-+
-\sum_{c\in\mathcal{K}_t}\eta_{cp}m_{tc}.
-\]
-For chemical quality pairs without a supported linear additive relationship, $\eta_{cp}=0$.
-
 \paragraph{Outlet water quality.}
 The water leaving each plant must remain within the regulatory limits after both removal processes and supported chemical additions have been applied.
-For parameter $p$, $\ell^{n_{tp}+1}_{tp}$ is the final treated quality load, while $\sum_s b_{st}$ is the corresponding water volume.
+For parameter $p$, $\ell^{n_{tp}}_{tp}$ is the final treated quality load, while $\sum_s b_{st}$ is the corresponding water volume.
 The outlet constraint is therefore
 \begin{equation}\label{eq:outlet_water_quality}
     \underline{Q}_p \sum_{s \in \mathcal{S}} b_{st}
     \le
-    \ell^{n_{tp}+1}_{tp}
+    \ell^{n_{tp}}_{tp}
     \le
     \overline{Q}_p \sum_{s \in \mathcal{S}} b_{st},
     \quad
     \forall t \in \mathcal{T},\ \forall p \in \mathcal{P}.
 \end{equation}
 The volume term is $\sum_s b_{st}$ rather than $\sum_z c_{tz}$; the two are equal by plant flow conservation, and using the inflow maintains consistency across all quality constraints.
-Removal processes can reduce excessive parameter loads, while chemical dosing can increase supported parameter loads where a valid linear conversion coefficient $\eta_{cp}$ is available.
-This allows lower bound compliance to be achieved through a combination of source selection, removal, and chemical adjustment rather than through source blending alone.
-
+Removal processes reduce parameter loads, while chemical dosing can increase or decrease them where a supported linear effect coefficient $\eta_{kp}$ is available.
+This allows compliance with both lower and upper regulatory limits to be achieved through a combination of source blending, removal and chemical adjustment.
 
 \section{Water quality formulation logic}
 
 This section explains how the generic water quality formulation is interpreted across the treatment pathway.
 The model distinguishes three stages:
-the quality of the source blend entering a plant, the load remaining after the ordered parameter specific removal sequence $\mathcal{R}_{tp}$, and the final treated load $\ell^{n_{tp}+1}_{tp}$ after supported chemical additions.
+the quality of the source blend entering a plant, the intermediate loads throughout the ordered parameter-specific treatment sequence $\mathcal U_{tp}$, and the final treated load $\ell^{n_{tp}}_{tp}$ after supported chemical additions.
 This separation allows plant treatability limits to be applied before treatment and regulatory limits to be applied after treatment.
 
+Figure~\ref{fig:treatment_sequence} illustrates the treatment pathway, including source blending, sequential removal and chemical dosing processes, and outlet quality compliance.
+
+\begin{figure}[ht]
+    \centering
+    \begin{tikzpicture}[
+            >=Stealth, node distance=12mm, process/.style={draw, minimum width=14mm,minimum height=10mm, align=center}, font=\small
+        ]
+
+
+        \node[align=center] (in) {Source\\blend};
+        \node[process, right=of in] (u1) {$u_1$};
+        \node[process, right=of u1] (u2) {$u_2$};
+        \node[right=of u2] (dots) {$\cdots$};
+        \node[process, right=of dots] (un) {$u_{n_{tp}}$};
+        \node[align=center, right=of un] (out) {Treated\\water};
+
+        \draw[->] (in) -- node[above,fill=white] {$\ell^0_{tp}$} (u1);
+        \draw[->] (u1) -- node[above] {$\ell^1_{tp}$} (u2);
+        \draw[->] (u2) -- node[above] {$\ell^2_{tp}$} (dots);
+        \draw[->] (dots) -- node[above] {$\ell^{n_{tp}-1}_{tp}$} (un);
+        \draw[->] (un) -- node[above,fill=white]
+        {$\ell^{n_{tp}}_{tp}$} (out);
+
+        \begin{scope}[on background layer]
+            \node[draw,dashed,inner sep=5mm,
+                fit=(u1)(u2)(dots)(un)] (plant) {};
+        \end{scope}
+        \node[above=1mm of plant] {Treatment plant $t$};
+
+        \node[below=8mm of in, align=center]
+        {Inlet treatability limits\\\textit{(what the plant can accept)}};
+
+        \node[below=8mm of out, align=center]
+        {Outlet quality limits\\\textit{(regulatory limits)}};
+
+        \node[below=4mm of plant, align=center] {
+            $\ell^i_{tp}=
+                \begin{cases}
+                    \ell^{i-1}_{tp}-e_{tu_i p}, & \text{removal},         \\
+                    \ell^{i-1}_{tp}+\eta_{k_{tu_i}p}m_{tu_i},
+                                                & \text{chemical dosing}.
+                \end{cases}$
+        };
+    \end{tikzpicture}
+    \caption{Ordered treatment sequence $\mathcal U_{tp}$ at plant $t$ for quality parameter $p$. Each process $u_i$ represents either removal or chemical dosing.}\label{fig:treatment_sequence}
+\end{figure}
 \subsection{Inlet treatability and outlet water quality}
 
 Constraint~\eqref{eq:inlet_treatability} limits the quality of the incoming blend to the range that plant $t$ can accept.
-For each $p \in \mathcal{P}$, the incoming quality load is
-\[
-\sum_{s \in \mathcal{S}} Q_{sp}b_{st},
-\]
-while the total incoming water volume is
-\[
-\sum_{s \in \mathcal{S}} b_{st}.
+For each $p \in \mathcal{P}$, the incoming quality load is \[ \sum_{s \in \mathcal{S}} Q_{sp}b_{st}, \] while the total incoming water volume is \[ \sum_{s \in \mathcal{S}} b_{st}.
 \]
 The constraint is written in load form to avoid dividing by a decision variable.
 It is equivalent to constraining the volume weighted average inlet quality between $\underline{I}_{tp}$ and $\overline{I}_{tp}$.
 
-The incoming load then passes through the ordered parameter specific removal sequence $\mathcal{R}_{tp}$ according to
-\eqref{eq:removal_process_initial}--\eqref{eq:removal_process_balance}.
-After the final removal stage relevant to parameter $p$, the remaining load is $\ell^{n_{tp}}_{tp}$.
-If $\mathcal{R}_{tp}=\varnothing$, then $n_{tp}=0$ and this removal-stage load is simply the incoming load $\ell^0_{tp}$.
-Supported chemical contributions are then incorporated through~\eqref{eq:final_treatment_load}, producing the final treated load $\ell^{n_{tp}+1}_{tp}$.
+The incoming load then passes through the ordered parameter-specific treatment sequence $\mathcal U_{tp}$ according to \eqref{eq:treatment_process_initial} and \eqref{eq:treatment_process_balance}.
+At each stage, the load is adjusted according to whether the process performs removal or chemical dosing.
+After the final treatment process relevant to parameter $p$, the resulting load is $\ell^{n_{tp}}_{tp}$.
+If $\mathcal U_{tp}=\emptyset$, then $n_{tp}=0$ and the final treated load is simply the incoming load $\ell^0_{tp}$.
+
 The final outlet quality is constrained by~\eqref{eq:outlet_water_quality}.
 Therefore, the model distinguishes plant inlet treatability from final regulatory compliance:
 the incoming blend need only be treatable by the plant, while the treated water leaving the plant must satisfy the regulatory limits.
@@ -599,13 +669,12 @@ Turbidity measures the cloudiness of water and is associated with suspended part
 In water supply modelling, turbidity is important because high turbidity can increase treatment requirements and affect disinfection performance \cite{WHOTurbidity2011, Matos2024Turbidity, UMNTurbidity}.
 
 For turbidity, the quality parameter is represented by setting $p=\mathrm{turb}$.
-Thus, $Q_{s,\mathrm{turb}}$ denotes the turbidity value of source $s$, while
-$\underline{I}_{t,\mathrm{turb}}$ and $\overline{I}_{t,\mathrm{turb}}$ define the inlet range accepted by plant $t$ and
-$\underline{Q}_{\mathrm{turb}}$ and $\overline{Q}_{\mathrm{turb}}$ define the required outlet range.
+Thus, $Q_{s,\mathrm{turb}}$ denotes the turbidity value of source $s$, while $\underline{I}_{t,\mathrm{turb}}$ and $\overline{I}_{t,\mathrm{turb}}$ define the inlet range accepted by plant $t$ and $\underline{Q}_{\mathrm{turb}}$ and $\overline{Q}_{\mathrm{turb}}$ define the required outlet range.
 
 Turbidity is handled primarily through the removal process formulation.
-A process that does not remove turbidity has $H_{tr,\mathrm{turb}}=0$.
-Only the processes in $\mathcal{R}_{t,\mathrm{turb}}$ are included in the ordered removal sequence for turbidity; installed processes that do not act on turbidity are excluded from this parameter specific sequence. This formulation does not assume that adding a coagulant produces a fixed linear reduction in turbidity; such a treatment response depends on water quality and operating conditions and therefore requires a separately justified or calibrated relationship \cite{Huang2025CoagulantDosing}. Accordingly, it is not represented by $\eta_{c,\mathrm{turb}}$ unless supporting data are available.
+The ordered parameter-specific treatment sequence $\mathcal U_{t,\mathrm{turb}}$ includes only processes that act on turbidity.
+This formulation does not assume that adding a coagulant produces a fixed linear reduction in turbidity; such a treatment response depends on water quality and operating conditions and therefore requires a separately justified or calibrated relationship \cite{Huang2025CoagulantDosing}.
+Accordingly, it is not represented by $\eta_{k,\mathrm{turb}}$ unless supporting data are available.
 
 \subsection{Alkalinity}
 
@@ -614,19 +683,84 @@ It represents the buffering capacity of water and is relevant to pH stability, c
 
 For alkalinity, the quality parameter is represented by setting $p=\mathrm{alk}$.
 Thus, $Q_{s,\mathrm{alk}}$ denotes the source alkalinity.
-The model can represent both reductions in alkalinity through removal processes and increases in alkalinity through supported chemical additions.
+
+For the current formulation, no fixed fractional removal of
+alkalinity is assumed. Therefore, $\mathcal U_{t,\mathrm{alk}}\cap\mathcal R_t=\emptyset$, for all $t\in\mathcal T$, as changes in alkalinity must be considered alongside their nonlinear effect on pH.
 
 The final treated alkalinity load at plant $t$ is
 \begin{equation}\label{eq:alkalinity_post_treatment}
-    \ell^{n_{t,\mathrm{alk}}+1}_{t,\mathrm{alk}}
-    =
     \ell^{n_{t,\mathrm{alk}}}_{t,\mathrm{alk}}
+    =
+    \ell^0_{t,\mathrm{alk}}
     +
-    \sum_{c \in \mathcal{K}_t}
-    \eta_{c,\mathrm{alk}}m_{tc}.
+    \sum_{u\in\mathcal U_{t,\mathrm{alk}}\setminus\mathcal R_t}
+    \eta_{k_{tu},\mathrm{alk}}m_{tu}.
 \end{equation}
-For chemicals such as sodium bicarbonate, soda ash, lime, or caustic soda, a linear alkalinity equivalent contribution can be used when a defensible equivalent weight conversion is available.
-The final alkalinity must then satisfy the same outlet quality constraint~\eqref{eq:outlet_water_quality} with $p=\mathrm{alk}$.
+The relationship between alkalinity, dissolved inorganic carbon and pH is addressed separately through carbonate equilibrium in the following section.
+
+\subsection{Dissolved Inorganic Carbon (DIC)}
+
+\textcolor{red}{I think most of this part is your contribution, so I will just write what I will use and add some references, feel free to change and take this in your PR. Just copy and paste from our main.tex and suggest something}
+
+Motivated by \cite{WOLFGLADROW2007287}, total alkalinity (TA), or Alkalinity (Alk), and dissolved inorganic carbon (DIC) are conservative to mixing, changes in temperature, and pressure. In the carbonate system, TA is also used to measure the concentrations of its respective species, and importantly, $\Hion$, see \cite[Eq. 12]{WOLFGLADROW2007287} for the TA formula (carbonate system only) and \cite[Eq. (1.18)]{Dickson2010} for the DIC formula.
+\begin{align}
+    \text{Alk}            & = [\text{HCO}_3^-] + 2[\text{CO}_3^{2-}] + [\text{OH}^-] - \Hion
+    \label{def:TA}                                                                           \\
+    \text{DIC} \equiv c_T & = [\mathrm{H_2CO_3^*}] + [\mathrm{HCO_3^-}]+[\mathrm{CO_3^{2-}}]
+    \label{def:DIC}
+\end{align}
+Both quantities are conservative under mixing and changes in temperature and pressure~\cite{WOLFGLADROW2007287}. We additionally assume a closed system, i.e.\ no $\text{CO}_2$ is exchanged with the atmosphere, so that DIC is not changed by gas exchange. Eventually, we arrive at Eq. (\ref{def:alk}), through some algebraic manipulations, which are not explicitly stated here.
+
+According to~\cite[Eq.~13]{EPAWASPpH}, the alkalinity function is written as
+\begin{equation}
+    \label{def:alk}
+    \begin{aligned}
+        \text{Alk} & = (\alpha_1 + 2\alpha_2)c_T +\frac{K_w}{\Hion} - \Hion \\
+                   & = \phi(\Hion)c_T + \kappa(\Hion)
+    \end{aligned}
+\end{equation}
+where
+\begin{align}
+    \alpha_1 & = \frac{K_1\Hion}{\Hion^2 + K_1 \Hion + K_1 K_2}       & \text{frac. of DIC in bicarbonate} \label{eq:alpha1}               \\
+    \alpha_2 & = \frac{K_1 K_2}{\Hion^2 + K_1 \Hion + K_1 K_2}        & \text{frac. of DIC in carbonate} \label{eq:alpha2}\displaybreak[3] \\
+    K_w      & = \Hion [\mathrm{OH^-}]                                & \text{ion product of water}                                        \\
+    K_1      & = \frac{[\mathrm{HCO_3^-}]\Hion}{[\mathrm{H_2CO_3^*}]} & \text{acidity constant}                                            \\
+    K_2      & = \frac{[\mathrm{CO_3^{2-}}]\Hion}{[\mathrm{HCO_3^-}]} & \text{acidity constant}
+\end{align}
+Note that, all concentrations are non–negative numbers. Ideally, we should be able to obtain $c_T$ from each water source and this blends linearly as the sum of molar concentrations. Therefore, the aforementioned expression, Eq. (\ref{def:alk}), motivates us to model the changes of pH by dosing species in its carbonate system. Eventually, $\Hion$ can be found by determining the root of Eq. (\ref{def:alk}), methods are explained in Section \ref{intro:methods}. % TODO: fix the reference to the methods section
+
+$K_1$, $K_2$ and $K_w$ are chemical equilibrium constants. If we initially assume dilute freshwater and a constant temperature of $25\,^\circ\mathrm{C}$, then we have these values provided by~\cite{USGS2012Speciation}:
+\begin{equation}
+    \begin{aligned}
+        K_w & = 10^{-14.0}  \\
+        K_1 & = 10^{-6.35}  \\
+        K_2 & = 10^{-10.33}
+    \end{aligned}
+\end{equation}
+The DIC fractions, $\alpha_1$ and $\alpha_2$, can then be directly determined by Equations~\eqref{eq:alpha1} and~\eqref{eq:alpha2} using pH ($\Hion$) and the constants $K_1$, $K_2$ and $K_w$. That is,
+\begin{align}
+    \alpha_1
+     & = \frac{10^{-6.35}\Hion}
+         {\Hion^2 + 10^{-6.35}\Hion + 10^{-16.68}} \notag     \\
+     & = \frac{1}
+         {10^{6.35}\Hion + 1 + 10^{-10.33}/\Hion} \notag      \\
+     & = \frac{1}
+         {10^{6.35-\mathrm{pH}} + 1 + 10^{\mathrm{pH}-10.33}}
+    \label{eq:alpha1_w_constants}                             \\[6pt]
+    \alpha_2
+     & = \frac{10^{-16.68}}
+         {\Hion^2 + 10^{-6.35}\Hion + 10^{-16.68}} \notag     \\
+     & = \frac{10^{-10.33}/\Hion}
+         {10^{6.35}\Hion + 1 + 10^{-10.33}/\Hion} \notag      \\
+     & = \frac{10^{\mathrm{pH}-10.33}}
+         {10^{6.35-\mathrm{pH}} + 1 + 10^{\mathrm{pH}-10.33}}
+    \label{eq:alpha2_w_constants}
+\end{align}
+
+\paragraph{DIC as a quality parameter?}...
+
+\paragraph{DIC through the treatment sequence?}...
+
 
 \subsection{pH transformation}
 
@@ -641,9 +775,7 @@ Raw pH values are therefore transformed during preprocessing.
 To maintain numerical consistency with the implementation, the transformed hydrogen ion concentration used by the MILP is stored in nmol/L.
 For the pH quality parameter,
 \begin{equation}\label{eq:ph_source_transformation}
-    Q_{s,\mathrm{pH}}
-    =
-    10^{-\mathrm{pH}_s}\times 10^{9}.
+    Q_{s,\mathrm{pH}} = 10^{-\mathrm{pH}_s}\times 10^{9}.
 \end{equation}
 The factor $10^{9}$ converts hydrogen ion concentration from mol/L to nmol/L.
 This scaling changes only the numerical representation of the transformed quantity and not its physical meaning.
@@ -690,39 +822,21 @@ the corresponding inlet bounds used in constraint~\eqref{eq:inlet_treatability} 
 Thus, $Q_{s,\mathrm{pH}}$, $\underline{I}_{t,\mathrm{pH}}$, $\overline{I}_{t,\mathrm{pH}}$, $\underline{Q}_{\mathrm{pH}}$, and $\overline{Q}_{\mathrm{pH}}$ are all represented consistently in nmol/L.
 
 In this formulation, removal processes do not act directly on pH.
-For every installed process,
+For every installed process, \[ H_{tr,\mathrm{pH}}=0 \qquad \forall t\in\mathcal{T},\ r\in\mathcal{R}_t, \] so the parameter specific removal sequence is empty:
 \[
-H_{tr,\mathrm{pH}}=0
-\qquad
-\forall t\in\mathcal{T},\ r\in\mathcal{R}_t,
-\]
-so the parameter specific removal sequence is empty:
-\[
-\mathcal{R}_{t,\mathrm{pH}}=\varnothing,
-\qquad
-n_{t,\mathrm{pH}}=0.
+    \mathcal{R}_{t,\mathrm{pH}}=\varnothing,
+    \qquad
+    n_{t,\mathrm{pH}}=0.
 \]
 Consequently,
 \[
-\ell^{n_{t,\mathrm{pH}}}_{t,\mathrm{pH}}
-=
-\ell^0_{t,\mathrm{pH}},
+    \ell^{n_{t,\mathrm{pH}}}_{t,\mathrm{pH}}
+    =
+    \ell^0_{t,\mathrm{pH}},
 \]
 and the transformed pH load passes unchanged through the removal part of the formulation.
-Likewise, direct chemical adjustment of pH is not represented by the linear additive coefficient $\eta_{cp}$, so
-\[
-\eta_{c,\mathrm{pH}}=0
-\qquad
-\forall c\in\mathcal{K}
-\]
-in this formulation.
-Since $n_{t,\mathrm{pH}}=0$ and the chemical contribution is zero, the final treatment-stage load is
-\[
-\ell^{n_{t,\mathrm{pH}}+1}_{t,\mathrm{pH}}
-=
-\ell^1_{t,\mathrm{pH}}
-=
-\ell^0_{t,\mathrm{pH}}.
+Likewise, direct chemical adjustment of pH is not represented by the linear additive coefficient $\eta_{cp}$, so \[ \eta_{c,\mathrm{pH}}=0 \qquad \forall c\in\mathcal{K} \] in this formulation.
+Since $n_{t,\mathrm{pH}}=0$ and the chemical contribution is zero, the final treatment-stage load is \[ \ell^{n_{t,\mathrm{pH}}+1}_{t,\mathrm{pH}} = \ell^1_{t,\mathrm{pH}} = \ell^0_{t,\mathrm{pH}}.
 \]
 This avoids treating pH response to lime, caustic soda, carbon dioxide, or other chemicals as a fixed linear relationship.
 A future extension may introduce a separately justified piecewise linear or nonlinear pH treatment model.
@@ -732,16 +846,7 @@ A future extension may introduce a separately justified piecewise linear or nonl
 The optimisation model constrains pH through the scaled transformed source value $Q_{s,\mathrm{pH}}$ in nmol/L.
 After the solver finds the optimal source-to-plant flows, the blended hydrogen ion concentration at plant $t$ is calculated as
 \begin{equation}\label{eq:blended_ph_transformed}
-    Q^{\mathrm{blend}}_{t,\mathrm{pH}}
-    =
-    \frac{
-        \sum_{s \in \mathcal{S}} Q_{s,\mathrm{pH}}b_{st}
-    }{
-        \sum_{s \in \mathcal{S}} b_{st}
-    },
-    \qquad
-    \text{when }
-    \sum_{s \in \mathcal{S}} b_{st}>0.
+    Q^{\mathrm{blend}}_{t,\mathrm{pH}} = \frac{ \sum_{s \in \mathcal{S}} Q_{s,\mathrm{pH}}b_{st} }{ \sum_{s \in \mathcal{S}} b_{st} }, \qquad \text{when } \sum_{s \in \mathcal{S}} b_{st}>0.
 \end{equation}
 Because $Q^{\mathrm{blend}}_{t,\mathrm{pH}}$ is expressed in nmol/L, it is converted back to mol/L before applying the pH definition.
 The blended pH is therefore recovered in post-processing as
@@ -750,12 +855,12 @@ The blended pH is therefore recovered in post-processing as
     =
     -\log_{10}
     \left(
-        Q^{\mathrm{blend}}_{t,\mathrm{pH}}\times 10^{-9}
+    Q^{\mathrm{blend}}_{t,\mathrm{pH}}\times 10^{-9}
     \right)
     =
     9-\log_{10}
     \left(
-        Q^{\mathrm{blend}}_{t,\mathrm{pH}}
+    Q^{\mathrm{blend}}_{t,\mathrm{pH}}
     \right).
 \end{equation}
 This conversion is performed only in post processing and is not part of the MILP.
@@ -763,42 +868,32 @@ In this formulation, pH is not modified by either removal processes or chemical 
 
 \subsection{Chemical quality effect coefficients}
 
-For each supported chemical quality relationship, the coefficient $\eta_{cp}$ converts the mass of chemical $c$ used at a treatment plant into the corresponding contribution to quality parameter $p$. The contribution from chemical $c$ to parameter $p$ at treatment plant $t$ is defined as
-
+For each supported chemical quality relationship, the coefficient $\eta_{kp}$ converts the mass of chemical $k$ used at a treatment plant into the corresponding contribution to quality parameter $p$.
+This contribution is defined as
 \begin{equation}\label{eq:chemical_quality_effect}
-\Delta L_{tcp}
-=
-\eta_{cp} m_{tc}.
+    \Delta L_{tup}
+    =
+    \eta_{k_{tu}p}m_{tu} \qquad \forall t\in\mathcal T,\ u\in\mathcal U_t\setminus\mathcal R_t,\ p\in\mathcal P.
 \end{equation}
+Here, $m_{tu}$ is the mass of chemical $k_{tu}$ dosed by process $u$ at plant $t$ in kg/day, while $\Delta L_{tup}$ is the resulting change in the load of quality parameter $p$.
+The coefficient $\eta_{kp}$ is specific to each chemical quality pair and is treated as a fixed model parameter.
 
-Here, $m_{tc}$ is the mass of chemical $c$ dosed at plant $t$ in kg/day, while $\Delta L_{tcp}$ is the resulting contribution to the load of quality parameter $p$. The coefficient $\eta_{cp}$ is specific to each chemical quality pair and is treated as a fixed model parameter.
-
-The units of $\eta_{cp}$ are defined so that $\eta_{cp}m_{tc}$ has the same load units as the pre-chemical removal-stage load $\ell^{n_{tp}}_{tp}$ and the final treated load $\ell^{n_{tp}+1}_{tp}$. Thus,
-
-\[
-\left[
-\frac{(\text{units of }p)\cdot\text{ML}}
-{\text{kg}}
-\right]
-\left[
-\frac{\text{kg}}{\text{day}}
-\right]
-=
-\frac{(\text{units of }p)\cdot\text{ML}}
-{\text{day}}.
+The units of $\eta_{kp}$ are defined so that $\eta_{k_{tu_i}p}m_{tu_i}$ has the same load units as the loads entering and leaving process $u_i$, denoted by $\ell^{i-1}_{tp}$ and $\ell^i_{tp}$, respectively. Thus,
+\[ \left[ \frac{(\text{units of }p)\cdot\text{ML}} {\text{kg}} \right] \left[ \frac{\text{kg}}{\text{day}} \right] = \frac{(\text{units of }p)\cdot\text{ML}} {\text{day}}.
 \]
 
-The value of $\eta_{cp}$ is determined according to the physical relationship between the chemical and the quality parameter being represented. For direct constituent addition, the coefficient can be calculated from molecular composition and commercial product purity. For parameters such as alkalinity or hardness, an equivalent weight conversion can be used. Where the treatment response depends on additional water quality or operating conditions, a constant coefficient is used only when a defensible empirical or calibrated linear approximation is available \cite{Huang2025CoagulantDosing}.
+The value of $\eta_{kp}$ is determined according to the physical relationship between the chemical and the quality parameter being represented.
+For direct constituent addition, the coefficient can be calculated from molecular composition and commercial product purity.
+For parameters such as alkalinity or hardness, an equivalent weight conversion can be used.
+Where the treatment response depends on additional water quality or operating conditions, a constant coefficient is used only when a defensible empirical or calibrated linear approximation is available \cite{Huang2025CoagulantDosing}.
 
-If no supported linear additive relationship exists between chemical $c$ and parameter $p$, the corresponding coefficient is set to
-
+If no supported linear relationship between chemical $k$ and parameter $p$ is modelled, the corresponding coefficient is set to
 \[
-\eta_{cp}=0.
+    \eta_{kp}=0.
 \]
-
 This includes relationships, such as direct chemical adjustment of pH, that are not represented by the linear chemical dosing formulation.
 
-Because $\eta_{cp}$ is a fixed parameter and $m_{tc}$ is a continuous decision variable, the relationship in Equation~\eqref{eq:chemical_quality_effect} remains linear and is therefore compatible with the MILP formulation.
+Because $\eta_{k_{tu}p}$ is a fixed parameter and $m_{tu}$ is a continuous decision variable, the relationship in Equation~\eqref{eq:chemical_quality_effect} remains linear and is therefore compatible with the MILP formulation.
 
 \subsection{Linearity assumptions for water quality}
 \label{sec:model_axiom}
@@ -819,7 +914,8 @@ These assumptions allow the general water-quality constraints to remain linear a
 
 \subsection{Assumptions for removal processes}
 \label{sec:removal_process_axiom}
-In practices, several designs for removal processes exist, see \cite{lower_murray_water2023, zouboulis2005improvement}. Therefore, we shall propose the following assumptions for convenience and simplicity.
+In practices, several designs for removal processes exist, see \cite{lower_murray_water2023, zouboulis2005improvement}.
+Therefore, we shall propose the following assumptions for convenience and simplicity.
 \begin{enumerate}[label=(\roman*), align=left, widest=viii]
     \item Removal processes $\mathcal R_{tp}$ are conducted in a sequence.
     \item A removal process $r_i \in \mathcal R_{t}$ can remove more than one $p \in \mathcal P$, appearing as $r_i \in \mathcal R_{tp}$ for each $p$.
@@ -829,8 +925,6 @@ In practices, several designs for removal processes exist, see \cite{lower_murra
     \item No water loss after passing through $r_i \in \mathcal R_{tp}$.
     \item $\mathcal{R}_{tp}$ is an ordered sequence induced by $\mathcal{R}_{t}$.
 \end{enumerate}
-
-
 
 \subsection{Assumptions for chemical dosing}
 
@@ -860,12 +954,12 @@ Nothing is restated here.
 \begin{center}
     \begin{tabular}{@{}ll@{}}
         \toprule
-        \textbf{Substitution} & \textbf{Consequence} \\
+        \textbf{Substitution}                        & \textbf{Consequence}                                             \\
         \midrule
-        $\mathcal{T}=\{t\}$, $\mathcal{Z}=\{z\}$ & one plant, one zone \\
-        $\beta_t=1$ & the plant is always active, so $F_t$ is a constant and drops out \\
-        $b_{st}=a_s$ & by source flow conservation \\
-        $c_{tz}=\sum_s a_s$ & by plant flow conservation \\
+        $\mathcal{T}=\{t\}$, $\mathcal{Z}=\{z\}$     & one plant, one zone                                              \\
+        $\beta_t=1$                                  & the plant is always active, so $F_t$ is a constant and drops out \\
+        $b_{st}=a_s$                                 & by source flow conservation                                      \\
+        $c_{tz}=\sum_s a_s$                          & by plant flow conservation                                       \\
         $\mathcal{R}_{tp}$ and $\mathcal{K}_t$ fixed & the plant inherits its removal and chemical dosing configuration \\
         \bottomrule
     \end{tabular}
@@ -909,7 +1003,7 @@ The same treatment and chemical dosing formulation is inherited without reformul
 \appendix
 \section{Implicit constraints}\label{sec:implicit_constraints}
 
-This appendix complements Section~\ref{sec:constraints} with inequalities that hold for the model but are not stated there explicitly. 
+This appendix complements Section~\ref{sec:constraints} with inequalities that hold for the model but are not stated there explicitly.
 The arc linking constraints, formerly known as $\gamma_{st}$ and $\delta_{tz}$, are completely removed from our model; however, once incorporating transferring arcs activation cost is essential, we shall include them to the objective function \eqref{eq:objective} and re–introduce them, and possibly extra constraints on them are needed.
 
 \paragraph{Closed nodes send no flow.}
@@ -927,7 +1021,8 @@ Summing \eqref{eq:demand} over all zones and applying \eqref{eq:plant_flow_conse
     \sum_{s \in \mathcal{S}} \overline{W}_s\,\alpha_s
     \ \ge\ \sum_{s \in \mathcal{S}} a_s
     \ =\ \sum_{t \in \mathcal{T}} \sum_{z \in \mathcal{Z}} c_{tz}
-    \ \ge\ \sum_{z \in \mathcal{Z}} D_z.
+    \ \ge\ \sum_{z \in \mathcal{Z}}
+    D_z.
 \end{equation}
 Whatever the routing, the active sources must have enough combined capacity to cover total demand, so no set of sources whose maximum withdrawals sum to less than $\sum_z D_z$ can be the active set.
 
@@ -946,11 +1041,8 @@ Using the incoming load definition \eqref{eq:removal_process_initial}, this beco
 \begin{equation}\label{eq:implicit_removal_load_sources}
     \ell^{n_{tp}}_{tp}
     =
-    \sum_{s \in \mathcal{S}} Q_{sp}\,b_{st}
-    -
-    \sum_{i=1}^{n_{tp}} e_{t r_i p},
-    \qquad
-    \forall t \in \mathcal{T},\ \forall p \in \mathcal{P}.
+    \sum_{s \in \mathcal{S}}
+    Q_{sp}\,b_{st} - \sum_{i=1}^{n_{tp}} e_{t r_i p}, \qquad \forall t \in \mathcal{T},\ \forall p \in \mathcal{P}.
 \end{equation}
 
 The chemical quality stage \eqref{eq:final_treatment_load} then adds the supported chemical contributions to the remaining removal-stage load.
@@ -961,13 +1053,8 @@ Combining \eqref{eq:implicit_removal_load_sources}, \eqref{eq:final_treatment_lo
     \le
     \ell^{n_{tp}+1}_{tp}
     =
-    \sum_{s \in \mathcal{S}} Q_{sp}\,b_{st}
-    -
-    \sum_{i=1}^{n_{tp}} e_{t r_i p}
-    +
-    \sum_{c \in \mathcal{K}_t} \eta_{cp}m_{tc}
-    \le
-    \overline{Q}_p \sum_{s \in \mathcal{S}} b_{st}.
+    \sum_{s \in \mathcal{S}}
+    Q_{sp}\,b_{st} - \sum_{i=1}^{n_{tp}} e_{t r_i p} + \sum_{c \in \mathcal{K}_t} \eta_{cp}m_{tc} \le \overline{Q}_p \sum_{s \in \mathcal{S}} b_{st}.
 \end{equation}
 
 Unlike the removal only case, a positive lower regulatory limit does not necessarily have to be met by source selection and blending alone.
@@ -996,9 +1083,8 @@ Three cases follow.
               \le
               \ell^0_{tp}
               =
-              \sum_{s\in\mathcal{S}}Q_{sp}b_{st},
-          \end{equation*}
-          so a positive lower regulatory limit must already be satisfied by the incoming blend.
+              \sum_{s\in\mathcal{S}}
+              Q_{sp}b_{st}, \end{equation*} so a positive lower regulatory limit must already be satisfied by the incoming blend.
           If, in addition, no removal process acts on $p$ (i.e.\ $\mathcal{R}_{tp}=\emptyset$ and $n_{tp}=0$), then
           \begin{equation*}
               \ell^{n_{tp}+1}_{tp}
@@ -1011,11 +1097,8 @@ Three cases follow.
           \begin{equation*}
               \underline{Q}_p \sum_{s \in \mathcal{S}} b_{st}
               \le
-              \sum_{s \in \mathcal{S}} Q_{sp}\,b_{st}
-              \le
-              \overline{Q}_p \sum_{s \in \mathcal{S}} b_{st},
-          \end{equation*}
-          so both regulatory limits must be met by blending alone.
+              \sum_{s \in \mathcal{S}}
+              Q_{sp}\,b_{st} \le \overline{Q}_p \sum_{s \in \mathcal{S}} b_{st}, \end{equation*} so both regulatory limits must be met by blending alone.
 \end{itemize}
 
 \paragraph{Inactive plants cannot dose chemicals.}
@@ -1023,9 +1106,9 @@ Combining the chemical mass activation constraint \eqref{eq:chemical_mass_activa
 \begin{equation}\label{eq:implicit_chemical_plant_activation}
     m_{tc}
     ~\underbrace{\le
-    \overline{\rho}_{tc}\,\overline{V}_t\,\kappa_{tc}}_{\eqref{eq:chemical_mass_activation}}
+        \overline{\rho}_{tc}\,\overline{V}_t\,\kappa_{tc}}_{\eqref{eq:chemical_mass_activation}}
     ~\underbrace{\le
-    \overline{\rho}_{tc}\,\overline{V}_t\,\beta_t}_{\eqref{eq:chemical_activation}},
+        \overline{\rho}_{tc}\,\overline{V}_t\,\beta_t}_{\eqref{eq:chemical_activation}},
     \qquad
     \forall t \in \mathcal{T},\ \forall c \in \mathcal{K}_t.
 \end{equation}
