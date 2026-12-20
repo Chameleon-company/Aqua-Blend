@@ -195,6 +195,7 @@ The parameter-specific ordered sequence $\mathcal{U}_{tp}$ contains all processe
 Costs and limits are treated as fixed.
 The units of a quality parameter depend on $p$ (e.g.\ mg/L, NTU).
 Quality parameters that are not approximately linear in their natural units are represented using transformed quantities chosen to support linear blending within the MILP.
+Nevertheless, pH is an exception, it is not an element of $\mathcal{P}$ and is instead constrained through the alkalinity and DIC loads (Section~\ref{pH:constraints}).
 
 The inlet limits $\underline{I}_{tp}$ and $\overline{I}_{tp}$ bound the same physical quantity as the regulatory limits $\underline{Q}_{p}$ and $\overline{Q}_{p}$, but they have different meanings.
 $I$ is what a plant can accept, while $Q$ denotes the standards that the water must meet after treatment before reaching the demand zone.
@@ -598,6 +599,10 @@ The outlet constraint is therefore
 The volume term is $\sum_s b_{st}$ rather than $\sum_z c_{tz}$; the two are equal by plant flow conservation, and using the inflow maintains consistency across all quality constraints.
 Removal processes reduce parameter loads, while chemical dosing can increase or decrease them where a supported linear effect coefficient $\eta_{kp}$ is available.
 This allows compliance with both lower and upper regulatory limits to be achieved through a combination of source blending, removal and chemical adjustment.
+
+\paragraph{pH.}
+pH is not an element of $\mathcal{P}$, so~\eqref{eq:inlet_treatability} and~\eqref{eq:outlet_water_quality} do not apply to it.
+Its plant inlet and outlet limits are imposed as linear constraints on the alkalinity and DIC loads,~\eqref{eq:ph_inlet} and~\eqref{eq:ph_outlet}, derived in Section~\ref{pH:constraints}.
 
 \section{Water quality formulation logic}
 
@@ -1020,7 +1025,7 @@ The key assumptions are:
     \item Nonlinear interactions between water quality parameters, other than those represented through carbonate equilibrium, are not modelled.
     \item The entire plant flow passes through the same treatment sequence and alternate treatment pathways are not represented.
     \item Changes in water volume due to removal processes and chemical dosing are assumed negligible.
-    \item Water quality is checked at each treatment plant: incoming quality is validated against $\underline{I}_{tp}$ and $\overline{I}_{tp}$, while final treated quality is validated against $\underline{Q}_p$ and $\overline{Q}_p$ using constraint~\eqref{eq:outlet_water_quality}. The pH limits are handled separately through the carbonate equilibrium relationship.
+    \item Water quality is checked at each treatment plant: incoming quality is validated against $\underline{I}_{tp}$ and $\overline{I}_{tp}$, while final treated quality is validated against $\underline{Q}_p$ and $\overline{Q}_p$ using constraint~\eqref{eq:outlet_water_quality}. The pH limits are handled separately through the carbonate equilibrium relationship, using~\eqref{eq:ph_inlet} and~\eqref{eq:ph_outlet}.
 \end{enumerate}
 
 These assumptions allow the general water-quality constraints to remain linear and suitable for inclusion in the MILP formulation.
