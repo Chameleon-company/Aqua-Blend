@@ -800,7 +800,7 @@ For each source $s$ with measured pH and alkalinity $Q_{s,\mathrm{alk}}$ (mg/L a
     \forall s \in \mathcal{S},
 \end{equation}
 where $50000$~mg/eq is half the molar mass of $\mathrm{CaCO_3}$ (see \cite[Eq.~6]{EPAWASPpH}) and the factor $10^3$ converts mol/L to mmol/L.
-Since $\phi(h_s) > 0$, a negative $Q_{s,\mathrm{DIC}}$ can only arise when the measured pH and alkalinity of source $s$ are inconsistent (Lemma~\ref{lem:signs}), and such a source is rejected during preprocessing.
+Since $\phi(h_s) > 0$, a negative $Q_{s,\mathrm{DIC}}$ can only arise when the measured pH and alkalinity of source $s$ are inconsistent (Lemma~\ref{lemma:signs}), and such a source is rejected during preprocessing.
 }
 
 \subsubsection{pH and hydrogen ion activity}
@@ -832,66 +832,22 @@ By moving all terms to one side and we define a new function:
     & = \phi(\Hion)\mathrm{DIC} + \kappa(\Hion) - \text{Alk}
     \end{aligned}
 \end{equation}
-Therefore, finding $\Hion$ is reduced to finding the roots of $f \left( \Hion \right)$, by using the bisection method to any specified accuracy. This method is possible in our formulae due to Theorem \ref{thm:exist_unique_f_hion}.
+Therefore, finding $\Hion$ is reduced to finding the roots of $f \left( \Hion \right)$, by using the bisection method to any specified accuracy, and is feasible due to Theorem \ref{thm:exist_unique_f_hion}, see Appendix \ref{proof:lemma:signs}, \ref{proof:lemma:monotonicity} and \ref{proof:thm:exist_unique_f_hion} for their proofs.
 
-\begin{lemma}[Signs of Alk and DIC]\label{lem:signs}
+\begin{lemma}[Signs of Alk and DIC]\label{lemma:signs}
 Alk may be positive or negative, whereas $\mathrm{DIC} \ge 0$. Moreover, $\mathrm{DIC}$ derived from a measured pair $(\Hion, \text{Alk})$ via Eq.~(\ref{def:alk}) is non-negative if and only if $\text{Alk} \ge \kappa(\Hion)$; otherwise the measured pair is inconsistent.
 \end{lemma}
-
-\begin{proof}
-Carbonate species are concentrations and thus non negative~\cite{IUPAC_amountconc}. By Eq.~(\ref{def:TA}), $\text{Alk} < 0 \Leftrightarrow \Hion > [\text{HCO}_3^-] + 2[\text{CO}_3^{2-}] + [\text{OH}^-]$. This occurs in strongly acidic waters and is physically possible. In contrast, $\mathrm{DIC}$ in Eq.~(4) is a sum of non-negative concentrations, so $\mathrm{DIC} \ge 0$. Rearranging Eq.~(\ref{def:alk}) gives
-\[
-\mathrm{DIC} = \frac{\text{Alk} - \kappa(\Hion)}{\phi(\Hion)} .
-\]
-Since $\phi(\Hion) > 0$, we have $\mathrm{DIC} \ge 0 \iff \text{Alk} \ge \kappa(\Hion)$. From aforementioned non-negativity of carbonate concentrations:
-\[
-\text{Alk} - \kappa(\Hion) = [\text{HCO}_3^-] + 2[\text{CO}_3^{2-}] \ge 0 .
-\]
-Hence a computed $\mathrm{DIC} < 0$ can only arise when the measured pH and alkalinity are inconsistent.
-\end{proof}
 
 
 \begin{lemma}[Monotonicity of $f \left( \Hion \right)$]
 \label{lemma:monotonicity}
     For $\mathrm{DIC} \ge 0$, $f(\Hion)$ is strictly decreasing in $\Hion > 0$, and thus has at most one root.
 \end{lemma}
-\begin{proof}
-    Recall:
-    \begin{align*}
-        \phi(\Hion) & = \alpha_1 + 2\alpha_2 = \frac{K_1\Hion + 2K_1 K_2}{\Hion^2 + K_1 \Hion + K_1 K_2}\\
-        \kappa(\Hion) & = \frac{K_w}{\Hion} - \Hion
-    \end{align*}
-    Differentiating them with respect to $\Hion$ gives:
-    \begin{align*}
-        \phi'(\Hion) & =
-        \frac{K_1 \left( \Hion^2 + K_1 \Hion + K_1 K_2 \right) - (K_1\Hion + 2K_1K_2)(2\Hion + K_1)}{(\Hion^2 + K_1 \Hion + K_1 K_2)^2} \\
-        & = \frac{-K_1\Hion^2 - 4K_1K_2\Hion - K_1^2K_2}{(\Hion^2 + K_1 \Hion + K_1 K_2)^2} \\
-        \kappa'(\Hion) & = -\frac{K_w}{(\Hion)^2} - 1
-    \end{align*}
-    Therefore, $\phi'(\Hion) < 0$ and $\kappa'(\Hion) < 0$ for $\Hion > 0$. From the established formulae of $f\left(\Hion\right)$ in Eq. (\ref{eq:f_Hion}), we have:
-    \begin{align*}
-        f'\left(\Hion\right) = \phi'(\Hion) \mathrm{DIC} + \kappa'(\Hion) < 0
-    \end{align*}
-    Therefore, $f\left(\Hion\right)$ is a strictly decreasing function.
-\end{proof}
 
 \begin{theorem}[Existence and uniqueness of solution to $f(\Hion) = 0$]
     \label{thm:exist_unique_f_hion}
     For $\mathrm{DIC} \ge 0$, $f(\Hion) = 0$ has exactly one root in $\Hion > 0$.
 \end{theorem}
-
-\begin{proof}
-    Let $\Hion > 0$. Recall:
-    \[
-        f(\Hion) = \phi(\Hion)\mathrm{DIC} + \kappa(\Hion) - \text{Alk}
-    \]
-    where $\phi(\Hion)$ is continuous on $(0, \infty)$ since it is a quotient of polynomials whose denominator $\Hion^2 + K_1\Hion + K_1K_2$ is positive for $\Hion > 0$. Similarly, $\kappa(\Hion)$ is continuous in $(0, \infty)$ since it is a quotient function whose denominator $\Hion$ is non-zero, see Eq. (\ref{def:alk}). Therefore, $f(\Hion)$ is continuous on $(0, \infty)$. Next, we consider two cases:
-    \begin{itemize}
-        \item (Infinitely) acidic: $\Hion \to +\infty  \Rightarrow \phi(\Hion) \to 0 \text{ and } \kappa(\Hion) \to -\infty \Rightarrow f \to -\infty$
-        \item (Infinitely) alkaline: $\Hion \to 0^+  \Rightarrow \phi(\Hion) \to 2 \text{ and } \kappa(\Hion) \to +\infty \Rightarrow f \to +\infty$
-    \end{itemize}
-    Therefore, $f: (0, +\infty) \mapsto (-\infty, +\infty)$ is continuous, and there exist $0 < a < b$ with $f(a) > 0 > f(b)$. By the Intermediate Value Theorem, there must exist $h^\ast \in (a, b)$ such that $f(h^\ast) = 0$. By Lemma \ref{lemma:monotonicity}, such $h^\ast$ is unique.
-\end{proof}
 
 Having successfully established the existence of a unique root above, we can now calculate the pH or $\Hion$, see Algorithm \ref{alg:pH}. Noticeably, for numerical stability, we shall bisect on the pH rather than $\Hion$. Therefore, we shall use the following function:
 \[
@@ -908,10 +864,10 @@ Shortly, we specify a desired order of accuracy, called $\epsilon$, and a physic
 \Require $\text{Alk}$ (eq/L); $\mathrm{DIC}$ (mol/L); $K_1, K_2, K_w$; bracket $[\text{pH}_{\mathrm{lo}}, \text{pH}_{\mathrm{hi}}] = [0, 14]$; tolerance $\epsilon > 0$
 \Ensure pH and $\Hion$ with $f(\Hion) \approx 0$
 \If{$\mathrm{DIC} < 0$}
-    \State \textbf{stop}: inconsistent input (Lemma~\ref{lem:signs})
+    \State \textbf{stop}: inconsistent input (Lemma~\ref{lemma:signs})
 \EndIf
 \If{$g(\text{pH}_{\mathrm{lo}}) > 0$ \textbf{or} $g(\text{pH}_{\mathrm{hi}}) < 0$}
-    \State \textbf{stop}: pH outside $[0, 14]$\textcolor{red}{;}
+    \State \textbf{stop}: pH outside $[0, 14]$
 \EndIf
 \While{$\text{pH}_{\mathrm{hi}} - \text{pH}_{\mathrm{lo}} > \epsilon$}
     \State $\text{pH}_{\mathrm{mid}} \gets \text{pH}_{\mathrm{lo}} +  (\text{pH}_{\mathrm{hi}} - \text{pH}_{\mathrm{lo}})/2$
@@ -1309,5 +1265,58 @@ Combining the chemical mass activation constraint \eqref{eq:chemical_mass_activa
 \end{equation}
 Therefore, if plant $t$ is inactive ($\beta_t=0$), then \eqref{eq:chemical_activation} forces $\kappa_{tc}=0$ and \eqref{eq:chemical_mass_activation} forces $m_{tc}=0$.
 Hence an inactive treatment plant cannot dose chemicals.
+
+\section{Proofs}
+
+\subsection{Proof of Lemma \ref{lemma:signs}}
+\label{proof:lemma:signs}
+\begin{proof}
+Carbonate species are concentrations and thus non negative~\cite{IUPAC_amountconc}. By Eq.~(\ref{def:TA}), $\text{Alk} < 0 \Leftrightarrow \Hion > [\text{HCO}_3^-] + 2[\text{CO}_3^{2-}] + [\text{OH}^-]$. This occurs in strongly acidic waters and is physically possible. In contrast, $\mathrm{DIC}$ in Eq.~(\ref{def:DIC}) is a sum of non-negative concentrations, so $\mathrm{DIC} \ge 0$. Rearranging Eq.~(\ref{def:alk}) gives
+\[
+\mathrm{DIC} = \frac{\text{Alk} - \kappa(\Hion)}{\phi(\Hion)} .
+\]
+Since $\phi(\Hion) > 0$, we have $\mathrm{DIC} \ge 0 \iff \text{Alk} \ge \kappa(\Hion)$. From aforementioned non-negativity of carbonate concentrations:
+\[
+\text{Alk} - \kappa(\Hion) = [\text{HCO}_3^-] + 2[\text{CO}_3^{2-}] \ge 0 .
+\]
+Hence a computed $\mathrm{DIC} < 0$ can only arise when the measured pH and alkalinity are inconsistent.
+\end{proof}
+
+\subsection{Proof of Lemma \ref{lemma:monotonicity}}
+\label{proof:lemma:monotonicity}
+\begin{proof}
+    Recall:
+    \begin{align*}
+        \phi(\Hion) & = \alpha_1 + 2\alpha_2 = \frac{K_1\Hion + 2K_1 K_2}{\Hion^2 + K_1 \Hion + K_1 K_2}\\
+        \kappa(\Hion) & = \frac{K_w}{\Hion} - \Hion
+    \end{align*}
+    Differentiating them with respect to $\Hion$ gives:
+    \begin{align*}
+        \phi'(\Hion) & =
+        \frac{K_1 \left( \Hion^2 + K_1 \Hion + K_1 K_2 \right) - (K_1\Hion + 2K_1K_2)(2\Hion + K_1)}{(\Hion^2 + K_1 \Hion + K_1 K_2)^2} \\
+        & = \frac{-K_1\Hion^2 - 4K_1K_2\Hion - K_1^2K_2}{(\Hion^2 + K_1 \Hion + K_1 K_2)^2} \\
+        \kappa'(\Hion) & = -\frac{K_w}{(\Hion)^2} - 1
+    \end{align*}
+    Therefore, $\phi'(\Hion) < 0$ and $\kappa'(\Hion) < 0$ for $\Hion > 0$. From the established formulae of $f\left(\Hion\right)$ in Eq. (\ref{eq:f_Hion}), we have:
+    \begin{align*}
+        f'\left(\Hion\right) = \phi'(\Hion) \mathrm{DIC} + \kappa'(\Hion) < 0
+    \end{align*}
+    Therefore, $f\left(\Hion\right)$ is a strictly decreasing function.
+\end{proof}
+
+\subsection{Proof of Theorem \ref{thm:exist_unique_f_hion}}
+\label{proof:thm:exist_unique_f_hion}
+\begin{proof}
+    Let $\Hion > 0$. Recall:
+    \[
+        f(\Hion) = \phi(\Hion)\mathrm{DIC} + \kappa(\Hion) - \text{Alk}
+    \]
+    where $\phi(\Hion)$ is continuous on $(0, \infty)$ since it is a quotient of polynomials whose denominator $\Hion^2 + K_1\Hion + K_1K_2$ is positive for $\Hion > 0$. Similarly, $\kappa(\Hion)$ is continuous in $(0, \infty)$ since it is a quotient function whose denominator $\Hion$ is non-zero, see Eq. (\ref{def:alk}). Therefore, $f(\Hion)$ is continuous on $(0, \infty)$. Next, we consider two cases:
+    \begin{itemize}
+        \item (Infinitely) acidic: $\Hion \to +\infty  \Rightarrow \phi(\Hion) \to 0 \text{ and } \kappa(\Hion) \to -\infty \Rightarrow f \to -\infty$
+        \item (Infinitely) alkaline: $\Hion \to 0^+  \Rightarrow \phi(\Hion) \to 2 \text{ and } \kappa(\Hion) \to +\infty \Rightarrow f \to +\infty$
+    \end{itemize}
+    Therefore, $f: (0, +\infty) \mapsto (-\infty, +\infty)$ is continuous, and there exist $0 < a < b$ with $f(a) > 0 > f(b)$. By the Intermediate Value Theorem, there must exist $h^\ast \in (a, b)$ such that $f(h^\ast) = 0$. By Lemma \ref{lemma:monotonicity}, such $h^\ast$ is unique.
+\end{proof}
 
 \end{document}
