@@ -27,9 +27,9 @@ citecolor=teal!60!black,urlcolor=teal!60!black]{hyperref}
 
 \newcommand{\flowunit}{\mathrm{ML/day}}
 \newcommand{\tloadunit}{\mathrm{NTU}\cdot\mathrm{ML/day}}
-\newcommand{\aloadunit}{\mathrm{kg}_{\mathrm{eq}}/\mathrm{day}}
+\newcommand{\aloadunit}{\mathrm{kg}/\mathrm{day}}
 \newcommand{\turbunit}{\mathrm{NTU}}
-\newcommand{\alkunit}{\mathrm{mg/L\ as\ CaCO_3}}
+\newcommand{\alkunit}{\mathrm{mg/L}}
 \newcommand{\assump}[2]{%
 \par\begingroup\bfseries\boldmath
 Assumption \S6.8 #1: #2\par\endgroup}
@@ -49,7 +49,7 @@ Assumption \S6.8 #1: #2\par\endgroup}
 \section{Problem and inputs}
 \subsection*{Problem}
 This hand-worked example optimises sequential treatment of turbidity and
-alkalinity with one source, one plant and one zone. A small MILP chooses
+synthetic parameter with one source, one plant and one zone. A small MILP chooses
 process operating flags and reduction amounts to meet the stated outlet
 test limits at minimum removal cost. Bold notes identify applications
 of Section~6.8. The example checks the mathematical consequences
@@ -59,12 +59,12 @@ A single source \(s\) supplies one treatment plant \(t\), which serves
 one demand zone \(z\). The source-to-plant flow is fixed at
 \(b_{st}=10\,\flowunit\), and zone demand is
 \(D_z=10\,\flowunit\). Set \(X=\mathrm{turbidity}\) and
-\(Y=\mathrm{alkalinity}\). The source quality values are
+\(Y=\mathrm{synthetic parameter}\). The source quality values are
 \[
 Q_{sX}=8.8\,\turbunit,\qquad Q_{sY}=9\,\alkunit.
 \]
 These aliases denote formulation parameters \(p=\mathrm{turb}\)
-and \(p=\mathrm{alk}\). The abstract installed stages follow
+and \(p=\mathrm{synthetic}\). The abstract installed stages follow
 \(R_1\to R_2\to R_3\).
 
 \begin{center}
@@ -110,17 +110,17 @@ and unit removal costs \(C_{trp}\) are:
 \end{center}
 The \(R_2,Y\) pair has no reduction variable. Unit costs for \(X\)
 are in \$/(NTU\(\cdot\)ML); those for \(Y\) are in
-\$/kg\(_{\mathrm{eq}}\), meaning kg CaCO\(_3\)-equivalent capacity.
+\$/kg, meaning kg of synthetic constituent.
 Each fixed cost is paid once per physical process. \(H\) is a maximum
 capability; actual reductions are decisions, not input data.
 
 \begin{center}
 \begin{tabularx}{\linewidth}{lXX}
 \toprule
-\textbf{Quality interval} & \(X\): turbidity & \(Y\): alkalinity\\
+\textbf{Quality interval} & \(X\): turbidity & \(Y\): synthetic parameter\\
 \midrule
-Accepted plant inlet & 0-10 NTU & 0-12 mg/L as CaCO\(_3\)\\
-Illustrative outlet interval & 0-3 NTU & 0-7 mg/L as CaCO\(_3\)\\
+Accepted plant inlet & 0-10 NTU & 0-12 mg/L\\
+Illustrative outlet interval & 0-3 NTU & 0-7 mg/L\\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -131,7 +131,7 @@ and both arc capacities are 12 ML/day. No chemical dosing is available
 in this example: $\mathcal{K}_t=\emptyset$.
 All values, costs and quality limits are synthetic test inputs,
 not validated plant data or regulatory limits. The illustrative zero
-alkalinity lower bound and a positive-lower-bound extension are
+synthetic parameter lower bound and a positive-lower-bound extension are
 discussed later.
 
 \section{Quality parameters and units}
@@ -154,46 +154,40 @@ it does not establish a physical mass balance for suspended solids.
 The present case has one source, so it does not test whether turbidity
 mixes linearly when several different sources are blended.
 
-\subsection*{Alkalinity: acid-neutralising capacity}
-Alkalinity describes acid-neutralising capacity. It can be reported
-in mg/L as calcium carbonate (CaCO\(_3\)), as used here
-\cite{usgs-alkalinity}. The CaCO\(_3\) basis is an equivalent-capacity
-reporting scale; it does not mean that all alkalinity is physically
-present as dissolved CaCO\(_3\).
 
-Multiplying this value by flow gives a daily equivalent-capacity load.
-We abbreviate its unit as kg\(_{\mathrm{eq}}\)/day, meaning kg
-CaCO\(_3\)-equivalent/day. Thus \(e_{trY}\) is a reduction in
-alkalinity capacity on that basis, rather than a measured mass of
-one named contaminant.
+\subsection*{Synthetic removable quality parameter}
 
-The formulation's Section~6.3, p.~9, allows both alkalinity reduction
-and supported chemical additions. In this removal-only example,
-$\mathcal{K}_t=\emptyset$, so no chemical can increase alkalinity.
-Alkalinity is not something that is always undesirable: a real plant
-may need a lower bound, as well as an upper bound, to preserve its
-intended operating conditions. Those limits must come from the PO
-or nominated water-treatment expert.
+Parameter \(Y\) is a hypothetical removable constituent
+measured in mg/L. It is introduced solely to verify
+the mathematical behaviour of sequential removal,
+shared process activation and parameter-specific stages.
 
+Multiplying concentration by flow gives a modelled
+load in kg/day. All removal fractions, costs and quality
+limits are synthetic and do not represent validated
+water treatment processes.
+
+Alkalinity remains a separate water quality parameter
+and is not modelled as a removal process in this example.
 
 \subsection*{A unit map for reading the calculations}
 \begin{center}
 \small
 \begin{tabularx}{\linewidth}{lYY}
 \toprule
-\textbf{Quantity}&\textbf{Turbidity, \(X\)}&\textbf{Alkalinity, \(Y\)}\\
+\textbf{Quantity}&\textbf{Turbidity, \(X\)}&\textbf{Synthetic parameter, \(Y\)}\\
 \midrule
-Source or reported quality&NTU&mg/L as CaCO\(_3\)\\
-Stage load \(\ell\)&NTU\(\cdot\)ML/day, a proxy&kg\(_{\mathrm{eq}}\)/day\\
-Reduction \(e\)&NTU\(\cdot\)ML/day&kg\(_{\mathrm{eq}}\)/day\\
-Unit cost \(C_{trp}\)&\$/(NTU\(\cdot\)ML)&\$/kg\(_{\mathrm{eq}}\)\\
+Source or reported quality&NTU&mg/L\\
+Stage load \(\ell\)&NTU\(\cdot\)ML/day, a proxy&kg/day\\
+Reduction \(e\)&NTU\(\cdot\)ML/day&kg/day\\
+Unit cost \(C_{trp}\)&\$/(NTU\(\cdot\)ML)&\$/kg\\
 Maximum fraction \(H\)&Dimensionless&Dimensionless\\
 Plant flow&10 ML/day&The same 10 ML/day\\
 \bottomrule
 \end{tabularx}
 \end{center}
 Only monetary costs are added across parameters in the objective.
-A turbidity-proxy load and an alkalinity-equivalent load are not
+A turbidity-proxy load and an synthetic parameter load are not
 added together as a physical mass.
 
 \section{Model and interpretation}
@@ -230,14 +224,14 @@ y_3 := e_{tR_3Y}.
 Thus, \(\sigma_i\) indicates whether physical process
 \(R_i\) operates. The variables \(x_i\) represent
 turbidity-proxy reductions in NTU\(\cdot\)ML/day,
-while \(y_1\) and \(y_3\) represent alkalinity reductions
-in kg CaCO\(_3\)-equivalent/day.
+while \(y_1\) and \(y_3\) represent synthetic parameter reductions
+in kg/day.
 
 There is no \(y_2\) variable because \(R_2\) does not
-reduce alkalinity in this example. These subscripts
+reduce synthetic parameter in this example. These subscripts
 identify physical processes: \(y_3\) belongs to
 physical process \(R_3\), which is the second relevant
-removal stage for alkalinity.
+removal stage for synthetic parameter.
 
 The three operating flags and five reduction amounts
 are optimisation decisions:
@@ -256,7 +250,7 @@ C_X := \frac{L_X}{V},
 C_Y := \frac{L_Y}{V}.
 \]
 The reported values \(C_X\) and \(C_Y\) are expressed
-in NTU and mg/L as CaCO\(_3\), respectively.
+in NTU and mg/L, respectively.
 For a parameter-specific state, the corresponding shorthand is
 \[
 C^j_{tp}:=\frac{\ell^j_{tp}}{V},\qquad V>0.
@@ -340,20 +334,11 @@ For one source, substitute the given quality values and flow:
 \]
 For turbidity, \(8.8\,\mathrm{NTU}\times10\,\mathrm{ML/day}\)
 directly gives 88 NTU\(\cdot\)ML/day. No conversion to kg is made.
-For alkalinity, the CaCO\(_3\)-equivalent unit conversion is
-\[
-\begin{aligned}
-1\,\frac{\mathrm{mg}_{\mathrm{eq}}}{\mathrm L}
-\times1\,\frac{\mathrm{ML}}{\mathrm{day}}
-&=1\,\frac{\mathrm{mg}_{\mathrm{eq}}}{\mathrm L}
-\times10^6\,\frac{\mathrm L}{\mathrm{day}}\\
-&=10^6\,\frac{\mathrm{mg}_{\mathrm{eq}}}{\mathrm{day}}
-=1\,\frac{\mathrm{kg}_{\mathrm{eq}}}{\mathrm{day}}.
-\end{aligned}
-\]
-Capital \(\mathrm M\) in ML means one million litres.
-The subscript eq denotes the same CaCO\(_3\)-equivalent reporting
-basis throughout the alkalinity calculation.
+
+For the synthetic parameter, multiplying a concentration
+in mg/L by a flow in ML/day gives a load in kg/day,
+because one ML contains one million litres and one kg
+contains one million mg.
 
 \src{10}{Section~5, p.~6}
 \begin{equation}
@@ -473,7 +458,7 @@ No product of a remaining-load variable and a binary flag is introduced.
 Equation~(15) uses the maximum throughput 12; reported quality values
 use the actual throughput 10. The numerical activation coefficients
 for \(x_i\) have turbidity-proxy units, while those for \(y_i\)
-have alkalinity-equivalent units.
+have synthetic parameter units.
 
 \subsection*{Final quality constraints}
 \src{21}{Section~5, p.~8}
@@ -481,14 +466,6 @@ have alkalinity-equivalent units.
 \ell^{n_{tp}+1}_{tp}=\ell^{n_{tp}}_{tp}
 +\sum_{c\in \mathcal{K}_t}\eta_{cp}m_{tc}.
 \tag{21}
-\end{equation}
-For alkalinity specifically, the source also states
-\src{23}{Section~6.3, p.~9}
-\begin{equation}
-\ell^{n_{t,\mathrm{alk}}+1}_{t,\mathrm{alk}}
-=\ell^{n_{t,\mathrm{alk}}}_{t,\mathrm{alk}}
-+\sum_{c\in \mathcal{K}_t}\eta_{c,\mathrm{alk}}m_{tc}.
-\tag{23}
 \end{equation}
 Here $\mathcal{K}_t=\emptyset$, so the chemical sum is zero. In the
 source's final-stage convention,
@@ -517,7 +494,7 @@ Equivalently, the required total removals satisfy
 20\le y_1+y_3\le90.
 \]
 For example, at least \(88-30=58\,\tloadunit\) of the turbidity
-proxy must be reduced. The alkalinity reduction must be at least
+proxy must be reduced. The synthetic parameter reduction must be at least
 \(90-70=20\,\aloadunit\). These inequalities specify acceptable
 quality for this numerical case; the cost
 objective decides how the required removal is distributed.
@@ -542,8 +519,8 @@ Insert the numerical fixed and unit costs, we have:
 +x_1+2x_2+4x_3+y_1+4y_3.
 \]
 The turbidity cost multiplies \$/(NTU\(\cdot\)ML) by
-NTU\(\cdot\)ML/day. The alkalinity cost multiplies
-\$/kg\(_{\mathrm{eq}}\) by kg\(_{\mathrm{eq}}\)/day.
+NTU\(\cdot\)ML/day. The synthetic parameter cost multiplies
+\$/kg by kg/day.
 Both products are in \$/day, so the objective is dimensionally consistent.
 Fixed costs are charged once per process, not once per parameter.
 
@@ -613,7 +590,7 @@ L_{X,\min}=88(1-0.50)(1-0.40)=26.4\,\tloadunit,
 L_{Y,\min}=90(1-0.25)=67.5\,\aloadunit.
 \]
 These are below the respective upper limits
-30 NTU\(\cdot\)ML/day and 70 kg\(_{\mathrm{eq}}\)/day.
+30 NTU\(\cdot\)ML/day and 70 kg/day.
 With only \(R_1,R_2\) operating, however,
 \[
 L_{X,\min}=88(0.75)(0.50)=33>30,\qquad
@@ -627,7 +604,7 @@ so that pattern cannot meet the outlet limits.
 \toprule
 \(\sigma_1\)&\(\sigma_2\)&\(\sigma_3\)&
 \shortstack{Lowest \(X\) proxy\\NTU\(\cdot\)ML/day}&
-\shortstack{Lowest \(Y\) load\\kg\(_{\mathrm{eq}}\)/day}&\textbf{Quality feasible?}\\
+\shortstack{Lowest \(Y\) load\\kg/day}&\textbf{Quality feasible?}\\
 \midrule
 0&0&0&88&90&No: \(X,Y\)\\
 0&0&1&52.8&67.5&No: \(X\)\\
@@ -675,8 +652,8 @@ For \(Y\), only \(R_3\) removes any load, so
 y_3\ge20,\qquad Z_Y=4y_3\ge80\ \text{\$/day}.
 \]
 Choose \(y_3=20\), which satisfies
-\(20\le0.25(90)=22.5\). The alkalinity outlet load is
-70 kg\(_{\mathrm{eq}}\)/day.
+\(20\le0.25(90)=22.5\). The synthetic parameter outlet load is
+70 kg/day.
 All non-zero removals also satisfy their activation bounds
 \(44\le60\), \(14\le48\), \(20\le36\).
 
@@ -733,7 +710,7 @@ The capability checks are
 18\le0.20(90)=18,\qquad
 2\le0.25(90-18)=18.
 \]
-The alkalinity load remains 72 kg\(_{\mathrm{eq}}\)/day through
+The synthetic parameter load remains 72 kg/day through
 physical \(R_2\), and becomes \(72-2=70\,\aloadunit\) after \(R_3\).
 
 The fixed cost is \(30+40+50=120\) \$/day. The attained lower bound is
@@ -812,9 +789,9 @@ five removal amounts for this numerical instance.
 The hand solution gives the optimal removal amounts. Apply
 Equation~(13) to obtain the remaining load at each relevant stage,
 then use the reporting identities defined above to divide by the
-unchanged flow \(V=10\,\flowunit\). For alkalinity, the numerical
-ratio in kg\(_{\mathrm{eq}}\)/ML equals that in
-mg\(_{\mathrm{eq}}\)/L, by the unit conversion already shown.
+unchanged flow \(V=10\,\flowunit\). For synthetic parameter, the numerical
+ratio in kg/ML equals that in
+mg/L, by the unit conversion already shown.
 
 \subsection*{After \(R_1\)}
 \textbf{Apply Equation~(13)} with the optimal removals 22 and 18:
@@ -886,8 +863,8 @@ Equation~(22) is satisfied:
 \shortstack{\(V\)\\ML/day}&
 \shortstack{\(L_X\)\\NTU\(\cdot\)ML/day}&
 \shortstack{\(C_X\)\\NTU}&
-\shortstack{\(L_Y\)\\kg\(_{\mathrm{eq}}\)/day}&
-\shortstack{\(C_Y\)\\mg/L\\as CaCO\(_3\)}\\
+\shortstack{\(L_Y\)\\kg/day}&
+\shortstack{\(C_Y\)\\mg/L}\\
 \midrule
 Source / plant inlet &10&88&8.8&90&9\\
 After \(R_1\)&10&66&6.6&72&7.2\\
@@ -899,13 +876,13 @@ After \(R_3\) / outlet&10&30&3&70&7\\
 The \(L_X,L_Y\) columns are reporting labels for physical-point
 loads. They are obtained from the parameter-specific
 \(\ell^j_{tp}\) states, not additional decision variables.
-The overall proxy and equivalent-capacity balances are
+The overall proxy and synthetic constituent balances are
 \[
 X:\ 88=22+33+3+30,\qquad
 Y:\ 90=18+2+70.
 \]
 The first equality is in NTU\(\cdot\)ML/day; the second is in
-kg\(_{\mathrm{eq}}\)/day.
+kg/day.
 
 \subsection*{Final activation and cost checks}
 Substitution into Equation~(15) gives
@@ -953,10 +930,6 @@ only and are not imposed on this MILP.
 \bibitem{formulation}
 MILP Stream.
 \emph{Aquablend - MILP Mathematical Formulation}. Available at: \url{https://github.com/Chameleon-company/Aqua-Blend/blob/master/MILP/docs/formulation.pdf}.
-\bibitem{usgs-alkalinity}
-U.S. Geological Survey.
-\emph{Reporting Alkalinity and ANC}.
-\href{https://or.water.usgs.gov/alk/reporting.html}{USGS reporting guidance}.
 \end{thebibliography}
 
 \end{document}

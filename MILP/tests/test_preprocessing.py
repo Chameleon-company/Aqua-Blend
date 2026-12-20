@@ -483,3 +483,27 @@ def test_quality_feasibility_check_can_still_be_disabled(make_quality_scenario):
     check = next(c for c in p.preprocessing_validation.checks
                  if c.check == "necessary_quality_feasibility")
     assert not check.enabled
+
+
+def test_alkalinity_removal_is_rejected(toy_scenario):
+    """Alkalinity must not be assigned to a removal process."""
+    plant = replace(
+        toy_scenario.plants[0],
+        removal_processes=(
+            RemovalProcessInput(
+                "filtration",
+                100.0,
+                {"alkalinity": RemovalEffectInput(0.5, 0.1)},
+            ),
+        ),
+    )
+    scenario = replace(toy_scenario, plants=(plant,))
+
+    from src.preprocessing import PreprocessingError
+
+    with pytest.raises(
+        PreprocessingError,
+        match="alkalinity removal is not supported",
+    ):
+        preprocess_scenario(scenario)
+
