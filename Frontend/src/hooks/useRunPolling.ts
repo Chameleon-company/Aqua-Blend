@@ -27,6 +27,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getRunAggregate } from "@/services/runApi";
 import { getDiagnostics } from "@/services/analysisApi";
 import { toAppError } from "@/services/errorMapping";
+import {
+  getPollingRetryDelay,
+  isRetryablePollingError,
+} from "@/services/pollingRetry";
 import { isTerminalWorkflowStatus } from "@/types/run";
 import { mapAiOutputToAiAnalysisResult, mapMilpOutputToViewModel } from "@/utils/runResultAdapters";
 import type { Run, RunAggregateDto } from "@/types/run";
@@ -129,29 +133,55 @@ export function useRunPolling(runId: string): UseRunPollingResult {
 
   useEffect(() => {
     let cancelled = false;
-    // Chained setTimeout (not setInterval), matching hooks/useRunAggregate.ts:
-    // the next poll is only scheduled after the current response arrives, so
-    // requests never overlap and an older, slower response can never arrive
-    // after (and overwrite) a newer terminal status.
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    let retryCount = 0;
     fetchedTerminalDataRef.current = false;
 
+    function clearScheduledPoll() {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+    }
+
+    function scheduleNextPoll(delay = POLL_INTERVAL_MS) {
+      if (cancelled) return;
+      clearScheduledPoll();
+      timeoutId = setTimeout(() => {
+        timeoutId = null;
+        void poll();
+      }, delay);
+    }
+
     async function poll() {
+      if (cancelled) return;
+
       try {
         const aggregate = await getRunAggregate(runId);
         if (cancelled) return;
+
+        retryCount = 0;
         setRun(aggregateToLegacyRun(aggregate));
         setLoading(false);
         setError(undefined);
+
         if (isTerminalWorkflowStatus(aggregate.run.status)) {
+          clearScheduledPoll();
           applyTerminalData(aggregate);
         } else {
-          timeoutId = setTimeout(poll, POLL_INTERVAL_MS);
+          scheduleNextPoll();
         }
       } catch (err) {
         if (cancelled) return;
         setLoading(false);
         setError(toAppError(err));
+
+        if (isRetryablePollingError(err)) {
+          retryCount += 1;
+          scheduleNextPoll(
+            getPollingRetryDelay(retryCount, POLL_INTERVAL_MS),
+          );
+        }
       }
     }
 
@@ -159,7 +189,7 @@ export function useRunPolling(runId: string): UseRunPollingResult {
 
     return () => {
       cancelled = true;
-      if (timeoutId) clearTimeout(timeoutId);
+      clearScheduledPoll();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runId]);
