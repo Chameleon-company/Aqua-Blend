@@ -731,7 +731,7 @@ The DIC fractions $\alpha_1$ and $\alpha_2$ and the equilibrium constants are de
     K_2      & = \frac{[\mathrm{CO_3^{2-}}]\Hion}{[\mathrm{HCO_3^-}]} & \text{acidity constant}
 \end{align}
 Note that all concentrations are nonnegative numbers. We obtain DIC for each water source, allowing the DIC of the resulting blend to be computed as a volume-weighted average.
-Therefore, the aforementioned expression, Eq. (\ref{def:alk}), motivates us to model the changes of pH by dosing species in its carbonate system. Eventually, $\Hion$ can be found by determining the root of Eq. (\ref{def:alk}), methods are explained in Section \ref{intro:methods}. % TODO: fix the reference to the methods section
+Therefore, the aforementioned expression, Eq. (\ref{def:alk}), motivates us to model the changes of pH by dosing species in its carbonate system. Eventually, $\Hion$ can be found by determining the root of Eq. (\ref{def:alk}), methods are explained in Section \ref{pH:method}.
 
 $K_1$, $K_2$ and $K_w$ are chemical equilibrium constants. If we initially assume dilute freshwater and a constant temperature of $25\,^\circ\mathrm{C}$, then we have these values provided by~\cite{USGS2012Speciation}:
 \begin{equation}
@@ -742,6 +742,7 @@ $K_1$, $K_2$ and $K_w$ are chemical equilibrium constants. If we initially assum
     \end{aligned}
 \end{equation}
 The DIC fractions, $\alpha_1$ and $\alpha_2$, can then be directly determined by Equations~\eqref{eq:alpha1} and~\eqref{eq:alpha2} using pH ($\Hion$) and the equilibrium constants $K_1$ and $K_2$. That is,
+
 \begin{align}
     \alpha_1
      & = \frac{10^{-6.35}\Hion}
@@ -772,22 +773,52 @@ DIC is tracked throughout the treatment sequence to determine the pH, rather tha
 
 
 \subsection{pH transformation}
+\label{sec:pH}
 
-Unlike alkalinity and turbidity, raw pH is not represented as a linearly blended concentration.
-pH is a logarithmic measure of hydrogen ion concentration and is defined as \cite{WHO2007pH}
-\begin{equation}\label{eq:ph_definition}
-    \mathrm{pH} = -\log_{10}([\mathrm{H}^{+}]),
+{\color{red}
+This is for temporary use, may change later.
+\begin{itemize}
+    \item $\text{E}_{\text{CaCO}_3}$ (mg/eq): converts Alk in mg/L as $\text{CaCO}_3$ to eq/L.
+    \item $\theta_\text{DIC}$ (mol/L): equals $10^{-3}$ if DIC is stored in mmol/L.
+\end{itemize}
+For each source $s$ with measured pH and alkalinity $Q_{s,\mathrm{alk}}$ (mg/L as $\mathrm{CaCO_3}$), rearranging Eq.~(\ref{def:alk}) gives
+\begin{equation}\label{eq:source_dic}
+    Q_{s,\mathrm{DIC}}
+    =
+    10^{3}\,\frac{\mathrm{Alk}_s - \kappa(h_s)}{\phi(h_s)},
+    \qquad
+    \mathrm{Alk}_s = \frac{Q_{s,\mathrm{alk}}}{50000},
+    \qquad
+    h_s = 10^{-\mathrm{pH}_s},
+    \qquad
+    \forall s \in \mathcal{S},
 \end{equation}
-where $[\mathrm{H}^{+}]$ represents hydrogen ion concentration expressed in mol/L in the defining relationship \cite{EPA2026pH}.
+where $50000$~mg/eq is half the molar mass of $\mathrm{CaCO_3}$ (see \cite[Eq.~6]{EPAWASPpH}) and the factor $10^3$ converts mol/L to mmol/L.
+Since $\phi(h_s) > 0$, a negative $Q_{s,\mathrm{DIC}}$ can only arise when the measured pH and alkalinity of source $s$ are inconsistent (Lemma~\ref{lem:signs}), and such a source is rejected during preprocessing.
+}
 
-Raw pH values are therefore transformed during preprocessing.
-To maintain numerical consistency with the implementation, the transformed hydrogen ion concentration used by the MILP is stored in nmol/L.
-For the pH quality parameter,
-\begin{equation}\label{eq:ph_source_transformation}
-    Q_{s,\mathrm{pH}} = 10^{-\mathrm{pH}_s}\times 10^{9}.
+\subsubsection{pH and hydrogen ion activity}
+
+The original definition of pH, see \cite{buck2002measurement}, refers to the measurement of the effective concentration of hydrogen ions, denoted $a_{H^+}$. Formally, one expresses pH as follows:
+\begin{align}
+    \label{def:pH}
+    \text{pH} = -\log_{10}(a_{H^+})
+    = -\log_{10}\left(\gamma_{H^+} \times \frac{m_{H^+}}{m^\circ}\right)
+\end{align}
+where $m_{H^+}$ is the molality of hydrogen ions, $\gamma_{H^+}$ is the activity coefficient of hydrogen ions (interactions between ions) and $m^\circ = 1 \text{mol/kg}$ is the standard molality. For dilute water, molality and molar concentration (mol/L) are approximately equal.
+
+In our formulation, we assume a very dilute solution so that the hydrogen ions behave independently, and thus $\gamma_{H^+} \approx 1$. Therefore, we arrive at the much simpler transformation:
+
+\begin{equation}
+    \mathrm{pH} = -\log_{10} \Hion
 \end{equation}
-The factor $10^{9}$ converts hydrogen ion concentration from mol/L to nmol/L.
-This scaling changes only the numerical representation of the transformed quantity and not its physical meaning.
+
+\subsubsection{Linear pH constraints}
+\label{pH:constraints}
+
+Raw source pH values are used only during preprocessing, to estimate the source DIC in Eq.~\eqref{eq:dic_from_alk}.
+pH is therefore not an element of $\mathcal{P}$ and is not represented as a load, so constraints~\eqref{eq:inlet_treatability} and~\eqref{eq:outlet_water_quality} do not apply to it.
+Instead, its limits are imposed on the alkalinity and DIC loads, as derived below.
 
 If the acceptable raw regulatory pH range is
 \begin{equation}\label{eq:raw_ph_range}
@@ -797,20 +828,16 @@ If the acceptable raw regulatory pH range is
     \le
     \overline{\mathrm{pH}},
 \end{equation}
-the corresponding transformed regulatory bounds, expressed in nmol/L, are
-\begin{equation}\label{eq:ph_bound_transformation}
-    \underline{Q}_{\mathrm{pH}}
-    =
-    10^{-\overline{\mathrm{pH}}}\times 10^{9},
+the corresponding hydrogen ion bounds, in mol/L, are
+
+\begin{equation}\label{eq:ph_h_bounds}
+    \underline{\Hion} = 10^{-\overline{\mathrm{pH}}},
     \qquad
-    \overline{Q}_{\mathrm{pH}}
-    =
-    10^{-\underline{\mathrm{pH}}}\times 10^{9}.
+    \overline{\Hion} = 10^{-\underline{\mathrm{pH}}}.
 \end{equation}
 The bound direction changes because pH and hydrogen ion concentration are inversely related \cite{Fondriest2025pH}.
 
-The plant inlet pH limits are transformed using the same scaling.
-If plant $t$ accepts an incoming raw pH range
+The plant inlet pH limits are transformed in the same way. If plant $t$ accepts an incoming raw pH range
 \begin{equation}\label{eq:raw_ph_inlet_range}
     \underline{\mathrm{pH}}^{\,\mathrm{in}}_t
     \le
@@ -818,39 +845,84 @@ If plant $t$ accepts an incoming raw pH range
     \le
     \overline{\mathrm{pH}}^{\,\mathrm{in}}_t,
 \end{equation}
-the corresponding inlet bounds used in constraint~\eqref{eq:inlet_treatability} are
-\begin{equation}\label{eq:ph_inlet_bound_transformation}
-    \underline{I}_{t,\mathrm{pH}}
-    =
-    10^{-\overline{\mathrm{pH}}^{\,\mathrm{in}}_t}\times 10^{9},
+the corresponding inlet bounds are
+\begin{equation}\label{eq:ph_h_inlet_bounds}
+    \underline{\Hion}^{\,\mathrm{in}}_t = 10^{-\overline{\mathrm{pH}}^{\,\mathrm{in}}_t},
     \qquad
-    \overline{I}_{t,\mathrm{pH}}
-    =
-    10^{-\underline{\mathrm{pH}}^{\,\mathrm{in}}_t}\times 10^{9}.
+    \overline{\Hion}^{\,\mathrm{in}}_t = 10^{-\underline{\mathrm{pH}}^{\,\mathrm{in}}_t}.
 \end{equation}
-Thus, $Q_{s,\mathrm{pH}}$, $\underline{I}_{t,\mathrm{pH}}$, $\overline{I}_{t,\mathrm{pH}}$, $\underline{Q}_{\mathrm{pH}}$, and $\overline{Q}_{\mathrm{pH}}$ are all represented consistently in nmol/L.
 
-In this formulation, removal processes do not act directly on pH.
-For every installed process, \[ H_{tr,\mathrm{pH}}=0 \qquad \forall t\in\mathcal{T},\ r\in\mathcal{R}_t, \] so the parameter specific removal sequence is empty:
-\[
-    \mathcal{R}_{t,\mathrm{pH}}=\varnothing,
+\paragraph{Outlet pH constraint.}
+The function $f$ in Eq.~\eqref{eq:f_Hion} is strictly decreasing in $\Hion$, so the blended pH lies within its limits exactly when $f$ has the appropriate sign at the two limits.
+At fixed limits, $\phi$ and $\kappa$ are constants, so these sign conditions are linear in the loads.
+
+\textcolor{red}{Let $\text{E}_{\text{CaCO}_3}$ (mg/eq) convert alkalinity from mg/L as $\mathrm{CaCO_3}$ to eq/L, and let $\theta_\text{DIC}$ (mol/L per unit of stored DIC) convert the stored DIC to mol/L, e.g.\ $\theta_\text{DIC} = 10^{-3}$ when DIC is stored in mmol/L.}
+Consider plant $t$ with $\sum_{s\in\mathcal S} b_{st} > 0$.
+The treated water has
+\begin{equation}\label{eq:ph_outlet_alk_dic}
+    \mathrm{Alk}_t = \frac{\ell^{n_{t,\mathrm{alk}}}_{t,\mathrm{alk}}}{\text{E}_{\text{CaCO}_3}\sum_{s\in\mathcal S} b_{st}}\ (\text{eq/L}),
     \qquad
-    n_{t,\mathrm{pH}}=0.
-\]
-Consequently,
-\[
-    \ell^{n_{t,\mathrm{pH}}}_{t,\mathrm{pH}}
-    =
-    \ell^0_{t,\mathrm{pH}},
-\]
-and the transformed pH load passes unchanged through the removal part of the formulation.
-Likewise, direct chemical adjustment of pH is not represented by the linear additive coefficient $\eta_{cp}$, so \[ \eta_{c,\mathrm{pH}}=0 \qquad \forall c\in\mathcal{K} \] in this formulation.
-Since $n_{t,\mathrm{pH}}=0$ and the chemical contribution is zero, the final treatment-stage load is \[ \ell^{n_{t,\mathrm{pH}}+1}_{t,\mathrm{pH}} = \ell^1_{t,\mathrm{pH}} = \ell^0_{t,\mathrm{pH}}.
-\]
-This avoids treating pH response to lime, caustic soda, carbon dioxide, or other chemicals as a fixed linear relationship.
-A future extension may introduce a separately justified piecewise linear or nonlinear pH treatment model.
+    \mathrm{DIC}_t = \frac{\theta_\text{DIC}\,\ell^{n_{t,\mathrm{DIC}}}_{t,\mathrm{DIC}}}{\sum_{s\in\mathcal S} b_{st}}\ (\text{mol/L}),
+\end{equation}
+where $\mathrm{DIC}_t\ge 0$ because $\ell^i_{tp}\ge 0$ (Table~\ref{tab:variables}).
 
-\subsection{Blended pH recovery after optimisation}
+We derive the unit of measurements as follows.
+According to Table~\ref{tab:variables}, $\ell^{n_{t,\mathrm{alk}}}_{t,\mathrm{alk}}$ and $\ell^{n_{t,\mathrm{DIC}}}_{t,\mathrm{DIC}}$ are measured in $\mathrm{mg/L} \cdot \mathrm{ML/day}$ and $\mathrm{mmol/L} \cdot \mathrm{ML/day}$, respectively.
+Dividing both by $\sum_{s\in\mathcal S} b_{st}$ (ML/day) yields mg/L and mmol/L, respectively.
+Dividing the former by $\text{E}_{\text{CaCO}_3}$ (mg/eq) and multiplying the latter by $\theta_\text{DIC}$ (mol/mmol) gives $\mathrm{Alk}_t$ in eq/L and $\mathrm{DIC}_t$ in mol/L, respectively.
+
+By Theorem~\ref{thm:exist_unique_f_hion}, the outlet $\Hion$ is the unique root $\Hion^\ast_t > 0$ of
+\[
+    f(\Hion) = \phi(\Hion)\,\mathrm{DIC}_t + \kappa(\Hion) - \mathrm{Alk}_t,
+\]
+see Eq.~\eqref{eq:f_Hion}.
+Since $f$ is strictly decreasing (Lemma~\ref{lemma:monotonicity}) and $f(\Hion^\ast_t)=0$,
+\[
+    \Hion^\ast_t \le \overline{\Hion} \iff f(\overline{\Hion}) \le 0,
+    \qquad
+    \Hion^\ast_t \ge \underline{\Hion} \iff f(\underline{\Hion}) \ge 0.
+\]
+Hence, by~\eqref{eq:raw_ph_range} and~\eqref{eq:ph_h_bounds}, the outlet pH satisfies $\underline{\mathrm{pH}} \le \mathrm{pH}_t \le \overline{\mathrm{pH}}$ if and only if
+\[
+    \phi(\overline{\Hion})\,\mathrm{DIC}_t + \kappa(\overline{\Hion})
+    \le \mathrm{Alk}_t \le
+    \phi(\underline{\Hion})\,\mathrm{DIC}_t + \kappa(\underline{\Hion}).
+\]
+Multiplying by $\sum_{s\in\mathcal S} b_{st} > 0$ gives the outlet pH constraint
+\begin{equation}\label{eq:ph_outlet}
+    \begin{aligned}
+        \frac{\ell^{n_{t,\mathrm{alk}}}_{t,\mathrm{alk}}}{\text{E}_{\text{CaCO}_3}}
+         & \ge \phi(\overline{\Hion})\,\theta_\text{DIC}\,\ell^{n_{t,\mathrm{DIC}}}_{t,\mathrm{DIC}} + \kappa(\overline{\Hion})\sum_{s\in\mathcal S} b_{st}, \\
+        \frac{\ell^{n_{t,\mathrm{alk}}}_{t,\mathrm{alk}}}{\text{E}_{\text{CaCO}_3}}
+         & \le \phi(\underline{\Hion})\,\theta_\text{DIC}\,\ell^{n_{t,\mathrm{DIC}}}_{t,\mathrm{DIC}} + \kappa(\underline{\Hion})\sum_{s\in\mathcal S} b_{st},
+    \end{aligned}
+    \qquad \forall t\in\mathcal T.
+\end{equation}
+The first inequality enforces the lower pH limit and the second the upper limit.
+Each term of~\eqref{eq:ph_outlet} is a charge flow in (eq/L)$\cdot$(ML/day) as follows.
+$\ell^{n_{t,\mathrm{alk}}}_{t,\mathrm{alk}}/\text{E}_{\text{CaCO}_3}$ by the conversion in~\eqref{eq:ph_outlet_alk_dic};
+$\phi(\cdot)\,\theta_\text{DIC}\,\ell^{n_{t,\mathrm{DIC}}}_{t,\mathrm{DIC}}$ since $\phi \mathrm{ (eq/mol)}$ is the charge carried per mole of DIC;
+and $\kappa(\cdot)\sum_{s\in\mathcal S} b_{st}$ since $\mathrm{H^+}$ and $\mathrm{OH^-}$ carry one ionic charge each, so their mol/L equals eq/L, i.e. $\mathrm{\Hion (mol/L)} = \mathrm{\Hion (eq/L)}$, likewise for $\mathrm{[OH^-]}$.
+
+Since $\phi$ and $\kappa$ are evaluated at the fixed bounds $\underline{\Hion}$ and $\overline{\Hion}$, their values are constants and~\eqref{eq:ph_outlet} is linear in the decision variables.
+Under assumptions in Section \ref{sec:chemical_dosing_axiom}, a solution satisfies~\eqref{eq:ph_outlet} if and only if its blended outlet pH lies in $[\underline{\mathrm{pH}},\overline{\mathrm{pH}}]$.
+If $\sum_{s} b_{st}=0$, then $m_{tu}=0$ by~\eqref{eq:chemical_dose_upper}, all loads at plant $t$ are zero and~\eqref{eq:ph_outlet} holds trivially, so no activation variable or big-$M$ term is needed.
+
+\paragraph{Inlet pH constraint.}
+Applying the same argument to the incoming loads $\ell^0_{t,\mathrm{alk}}$ and $\ell^0_{t,\mathrm{DIC}}$ with the inlet bounds~\eqref{eq:ph_h_inlet_bounds} gives
+\begin{equation}\label{eq:ph_inlet}
+    \begin{aligned}
+        \frac{\ell^{0}_{t,\mathrm{alk}}}{\text{E}_{\text{CaCO}_3}}
+         & \ge \phi(\overline{\Hion}^{\,\mathrm{in}}_t)\,\theta_\text{DIC}\,\ell^{0}_{t,\mathrm{DIC}} + \kappa(\overline{\Hion}^{\,\mathrm{in}}_t)\sum_{s\in\mathcal S} b_{st}, \\
+        \frac{\ell^{0}_{t,\mathrm{alk}}}{\text{E}_{\text{CaCO}_3}}
+         & \le \phi(\underline{\Hion}^{\,\mathrm{in}}_t)\,\theta_\text{DIC}\,\ell^{0}_{t,\mathrm{DIC}} + \kappa(\underline{\Hion}^{\,\mathrm{in}}_t)\sum_{s\in\mathcal S} b_{st},
+    \end{aligned}
+    \qquad \forall t\in\mathcal T.
+\end{equation}
+If plant $t$ has no inlet pH limit,~\eqref{eq:ph_inlet} is not imposed for that plant.
+
+\subsubsection{Blended pH recovery after optimisation}
+\label{pH:method}
 
 The optimisation model constrains pH through the scaled transformed source value $Q_{s,\mathrm{pH}}$ in nmol/L.
 After the solver finds the optimal source-to-plant flows, the blended hydrogen ion concentration at plant $t$ is calculated as
@@ -904,8 +976,10 @@ This includes relationships, such as direct chemical adjustment of pH, that are 
 
 Because $\eta_{k_{tu}p}$ is a fixed parameter and $m_{tu}$ is a continuous decision variable, the relationship in Equation~\eqref{eq:chemical_quality_effect} remains linear and is therefore compatible with the MILP formulation.
 
-\subsection{Linearity assumptions for water quality}
+\subsection{Model's assumptions}
 \label{sec:model_axiom}
+\subsubsection{Linearity assumptions for water quality}
+\label{sec:linearity_axiom}
 
 The water quality formulation relies on simplifying assumptions that preserve linearity in the MILP.
 The key assumptions are:
@@ -924,7 +998,7 @@ The key assumptions are:
 
 These assumptions allow the general water-quality constraints to remain linear and suitable for inclusion in the MILP formulation.
 
-\subsection{Assumptions for removal processes}
+\subsubsection{Assumptions for removal processes}
 \label{sec:removal_process_axiom}
 In practices, several designs for removal processes exist, see \cite{lower_murray_water2023, zouboulis2005improvement}.
 Therefore, we shall propose the following assumptions for convenience and simplicity.
@@ -935,8 +1009,8 @@ Therefore, we shall propose the following assumptions for convenience and simpli
     \item Removal of alkalinity and DIC is not modelled in the current formulation.
 \end{enumerate}
 
-\subsection{Assumptions for chemical dosing}
-
+\subsubsection{Assumptions for chemical dosing}
+\label{sec:chemical_dosing_axiom}
 The chemical dosing formulation uses the following simplifying assumptions:
 \begin{enumerate}[label=(\roman*), align=left, widest=vii]
     \item Chemical mass is the primary optimisation decision and is measured in kg/day.
