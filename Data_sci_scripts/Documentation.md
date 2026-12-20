@@ -1,8 +1,8 @@
-# Data-Wrangling Conventions (Task 29 - DRAFT v0.4)
+# Data-Wrangling Conventions (DRAFT v0.4)
 
 **Team:** Data Engineering (`Data_sci_scripts/`)
 **Author:** Mukesh Epuri (Data Quality)
-**Status:** Draft v0.4, updated after the third PR review. To be finalised in Sprint 2 together with Task 30 (missing-data, date-gap and sampling-frequency report).
+**Status:** Draft v0.4, updated after the third PR review. To be finalised together with the data-quality report (missing data, date gaps and sampling frequency) in `Data_sci_scripts/data_quality_report/`.
 **Related work:** Jahan's PR (same data findings) and Asma's ETL pipeline PR. This document is meant to be applied by that ETL.
 **Scope:** Rules for cleaning and standardising water-quality data before it is loaded into `Final_Data`, the agreed ETL target.
 
@@ -122,7 +122,7 @@ The plausible ranges are **data-validation bounds** to catch impossible or suspe
 
 **Zeros:**
 - If `ph`, `temperature` and `turbidity` are **all 0** on the same row, keep the raw values and flag the row `all_zero_reading` for review. Do not convert them to NULL yet: the cause is not confirmed (section 8, question 2).
-- Convert the values to NULL only when the original records or quality codes confirm that the zeros mean "no valid reading". The row is then flagged `zero_as_missing` and the raw zeros are kept alongside (section 7). Example: at Yering, zero-turbidity readings carried WMIS quality code 161 and were excluded (Jahan's Task 27 review). Equivalent evidence is still needed for Lake Lookout and Avoca River @ Quambatook.
+- Convert the values to NULL only when the original records or quality codes confirm that the zeros mean "no valid reading". The row is then flagged `zero_as_missing` and the raw zeros are kept alongside (section 7). Example: at Yering, zero-turbidity readings carried WMIS quality code 161 and were excluded (Jahan's database review). Equivalent evidence is still needed for Lake Lookout and Avoca River @ Quambatook.
 - A single 0 on a row whose other values are real is kept and flagged `suspect_zero` for review.
 - Values outside the plausible range are flagged. They are never deleted or overwritten.
 
@@ -136,7 +136,7 @@ The plausible ranges are **data-validation bounds** to catch impossible or suspe
 ## 6. Date gaps and sampling frequency
 
 - Each monitoring location records its **expected sampling frequency**: daily for the 44 stations with daily records, irregular for the reservoirs. Whether the original measurements were taken daily is still open (section 8, question 3).
-- The gap report (Task 30) counts two things separately for each station:
+- The data-quality report counts two things separately for each station:
   - **missing dates:** expected dates with no row at all
   - **suspect dates:** dates that have a row, but whose readings are flagged (`all_zero_reading`, `zero_as_missing`, `suspect_zero`)
 - Zero-filled periods are counted as suspect dates, never as complete coverage.
@@ -156,7 +156,7 @@ The plausible ranges are **data-validation bounds** to catch impossible or suspe
 
 ## 7. Quality flags and audit trail
 
-**Current:** the `Final_Data` schema (PR #62) has no quality-flag or original-value columns. Until the design below is agreed, flags are produced as a report output: the Task 30 script writes them to `task30/output/flagged_rows.csv` (one row per flagged `record_id`). Nothing in `Final_Data` is changed.
+**Current:** the `Final_Data` schema (PR #62) has no quality-flag or original-value columns. Until the design below is agreed, flags are produced as a report output: the data-quality report script writes them to `data_quality_report/output/flagged_rows.csv` (one row per flagged `record_id`). Nothing in `Final_Data` is changed.
 
 **Proposed** (to be agreed with the ETL owner and implemented in a follow-up PR):
 - `Final_Data` is not edited. Its values stay as loaded, so it remains the record of the original values.
@@ -200,7 +200,7 @@ The plausible ranges are **data-validation bounds** to catch impossible or suspe
 
 - v0.1 (Sprint 1): first draft based on read-only checks of `Final_Data`.
 - v0.2 (PR #67 review): units confirmed and written in past tense, zero/NULL and alkalinity notes added, ranges now show references, file to move to `documentation/`.
-- v0.3 (PR #67, Jahan's Task 27 review): all-zero rows keep their raw values and are flagged `all_zero_reading` until the cause is confirmed; Task 30 gap report counts missing dates and suspect dates separately; wording changed to "46 monitoring locations" and "44 stations with daily records"; conflicting duplicates go to a `duplicate_readings` review table.
+- v0.3 (PR #67, Jahan's database review): all-zero rows keep their raw values and are flagged `all_zero_reading` until the cause is confirmed; the gap report counts missing dates and suspect dates separately; wording changed to "46 monitoring locations" and "44 stations with daily records"; conflicting duplicates go to a `duplicate_readings` review table.
 - v0.4 (PR #67 review): rules marked Current or Proposed; `measurement_datetime` wording corrected (stored as text today, ETL to convert); quality-flag storage specified as a proposed `data_quality_flags` table; `duplicate_readings` kept as a proposed design for a follow-up PR; schema documentation links from PR #62 kept.
 - v0.4 update (Deepthi's review): duplicate detection compares normalised timestamps, so the same moment written in different formats (for example with and without `Z`) is caught; new flag `duplicate_timestamp`.
 - v0.4 update (Jahan's review): Section 4 explains how a reviewer retrieves both readings of a conflicting duplicate.
