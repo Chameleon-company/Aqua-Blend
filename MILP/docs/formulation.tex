@@ -793,7 +793,7 @@ In our formulation, we assume a very dilute solution so that the hydrogen ions b
     \mathrm{pH} = -\log_{10} \Hion
 \end{equation}
 
-\subsubsection{Root-finding method for $\Hion$}
+\subsubsection{Root-finding method for \texorpdfstring{$\Hion$}{[H+]}}
 \label{pH:method}
 
 In this subsection, we shall present a numerical method to determine the root of Eq. (\ref{def:alk}), i.e. bisection method, see \cite[Eq. (14)]{EPAWASPpH}. A closed-form quartic solution exists but is not useful here, see \cite[Eq. (16)]{WOLFGLADROW2007287}.
@@ -897,7 +897,7 @@ the corresponding inlet bounds are
 \end{equation}
 
 \paragraph{Outlet pH constraint.}
-The function $f$ in Eq.~\eqref{eq:f_Hion} is strictly decreasing in $\Hion$, so the blended pH lies within its limits exactly when $f$ has the appropriate sign at the two limits.
+By Lemma \ref{lemma:monotonicity}, $f$ in Eq.~\eqref{eq:f_Hion} is strictly decreasing in $\Hion$, so the blended pH lies within its limits exactly when $f$ has the appropriate sign at the two limits.
 At fixed limits, $\phi$ and $\kappa$ are constants, so these sign conditions are linear in the loads.
 
 Consider plant $t$ with $\sum_{s\in\mathcal S} b_{st} > 0$.
@@ -914,11 +914,8 @@ We derive the unit of measurements as follows.
 As defined in Section \ref{sec:alkalinity} and \ref{sec:dic}, $\ell^{n_{t,\mathrm{alk}}}_{t,\mathrm{alk}}$ and $\ell^{n_{t,\mathrm{DIC}}}_{t,\mathrm{DIC}}$ are in (eq/L)$\cdot$(ML/day) and (mol/L)$\cdot$(ML/day), respectively.
 Dividing both by $\sum_{s\in\mathcal S} b_{st}$ (ML/day) gives $\mathrm{Alk}_t$ in eq/L and $\mathrm{DIC}_t$ in mol/L.
 
-By Theorem~\ref{thm:exist_unique_f_hion}, the outlet $\Hion$ is the unique root $\Hion^\ast_t > 0$ of
-\[
-    f(\Hion) = \phi(\Hion)\,\mathrm{DIC}_t + \kappa(\Hion) - \mathrm{Alk}_t,
-\]
-see Eq.~\eqref{eq:f_Hion}.
+
+Since $\mathrm{DIC}_t \ge 0$, Theorem~\ref{thm:exist_unique_f_hion} implies that the outlet $\Hion$ is the unique root $\Hion^\ast_t > 0$ of $f$ in Eq.~\eqref{eq:f_Hion} with $\mathrm{Alk} = \mathrm{Alk}_t$ and $\mathrm{DIC} = \mathrm{DIC}_t$.
 Since $f$ is strictly decreasing (Lemma~\ref{lemma:monotonicity}) and $f(\Hion^\ast_t)=0$,
 \[
     \Hion^\ast_t \le \overline{\Hion} \iff f(\overline{\Hion}) \le 0,
@@ -967,28 +964,15 @@ If plant $t$ has no inlet pH limit,~\eqref{eq:ph_inlet} is not imposed for that 
 \subsubsection{Blended pH recovery after optimisation}
 \label{pH:recovery}
 
-The optimisation model constrains pH through the scaled transformed source value $Q_{s,\mathrm{pH}}$ in nmol/L.
-After the solver finds the optimal source-to-plant flows, the blended hydrogen ion concentration at plant $t$ is calculated as
-\begin{equation}\label{eq:blended_ph_transformed}
-    Q^{\mathrm{blend}}_{t,\mathrm{pH}} = \frac{ \sum_{s \in \mathcal{S}} Q_{s,\mathrm{pH}}b_{st} }{ \sum_{s \in \mathcal{S}} b_{st} }, \qquad \text{when } \sum_{s \in \mathcal{S}} b_{st}>0.
-\end{equation}
-Because $Q^{\mathrm{blend}}_{t,\mathrm{pH}}$ is expressed in nmol/L, it is converted back to mol/L before applying the pH definition.
-The blended pH is therefore recovered in post-processing as
-\begin{equation}\label{eq:blended_ph_recovery}
-    \mathrm{pH}^{\mathrm{blend}}_{t}
-    =
-    -\log_{10}
-    \left(
-    Q^{\mathrm{blend}}_{t,\mathrm{pH}}\times 10^{-9}
-    \right)
-    =
-    9-\log_{10}
-    \left(
-    Q^{\mathrm{blend}}_{t,\mathrm{pH}}
-    \right).
-\end{equation}
-This conversion is performed only in post processing and is not part of the MILP.
-In this formulation, pH is not modified by either removal processes or chemical dosing, so the recovered blended pH is also the modelled plant outlet pH.
+
+After the solver returns the flows $b_{st}$ and chemical doses $m_{tu}$, the blended pH at each plant $t$ with $\sum_{s\in\mathcal S} b_{st}>0$ is recovered using Algorithm~\ref{alg:pH}.
+The outlet pH is obtained from $\mathrm{Alk}_t$ and $\mathrm{DIC}_t$ in Eq.~\eqref{eq:ph_outlet_alk_dic}, and the inlet pH from the same expressions with the incoming loads $\ell^0_{t,\mathrm{alk}}$ and $\ell^0_{t,\mathrm{DIC}}$ in place of the final loads.
+Since all loads are non-negative, $\mathrm{DIC}_t \ge 0$ and the consistency check in Algorithm~\ref{alg:pH} is always passed.
+This computation is performed only in post-processing and is not part of the MILP.
+
+By~\eqref{eq:ph_outlet}, the recovered outlet pH lies in $[\underline{\mathrm{pH}},\overline{\mathrm{pH}}]$, and by~\eqref{eq:ph_inlet}, the recovered inlet pH of a plant with an inlet pH limit lies in $[\underline{\mathrm{pH}}^{\,\mathrm{in}}_t,\overline{\mathrm{pH}}^{\,\mathrm{in}}_t]$, up to solver and bisection tolerances.
+Comparing the recovered values with these limits therefore provides a check on the solution.
+No pH is reported when $\sum_{s\in\mathcal S} b_{st}=0$.
 
 \subsection{Chemical quality effect coefficients}
 
@@ -1055,7 +1039,7 @@ Therefore, we shall propose the following assumptions for convenience and simpli
 \subsubsection{Assumptions for chemical dosing}
 \label{sec:chemical_dosing_axiom}
 The chemical dosing formulation uses the following simplifying assumptions:
-\begin{enumerate}[label=(\roman*), align=left, widest=vii]
+\begin{enumerate}[label=(\roman*), align=left, widest=viii]
     \item Chemical mass is the primary optimisation decision and is measured in kg/day.
     \item Dose rate limits are specified in mg/L and are converted to equivalent daily mass bounds through plant throughput.
     \item Each chemical dosing process $u\in\mathcal U_t\setminus\mathcal R_t$ doses a single chemical $k_{tu}\in\mathcal K_t$.
@@ -1063,6 +1047,9 @@ The chemical dosing formulation uses the following simplifying assumptions:
     \item Chemical additions are completely mixed with the plant flow before it enters the subsequent treatment process or leaves the plant.
     \item The coefficient $\eta_{kp}$ is fixed for the representative period and already reflects any purity or equivalent conversion required by the supported relationship.
     \item Chemical interactions, reaction kinetics, decay, and other nonlinear dose response behaviour are not modelled except where explicitly represented through the carbonate equilibrium relationship between alkalinity, DIC, and pH.
+    \item Closed system, i.e.\ no $\COtwo$ is exchanged with the atmosphere, so that DIC is not changed by gas exchange, see Eq.~\eqref{def:DIC}.
+    \item Constant temperature of $25\,^\circ\mathrm{C}$, so that $K_1$, $K_2$ and $K_w$ take the fixed values given in Section~\ref{sec:dic}.
+    \item Very dilute solution, so that $\gamma_{H^+} \approx 1$ in Eq.~\eqref{def:pH}.
 \end{enumerate}
 
 
