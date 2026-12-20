@@ -670,7 +670,7 @@ Therefore, the model distinguishes plant inlet treatability from final regulator
 the incoming blend need only be treatable by the plant, while the treated water leaving the plant must satisfy the regulatory limits.
 
 \subsection{Turbidity}
-
+\label{sec:turbidity}
 Turbidity measures the cloudiness of water and is associated with suspended particles such as sediment, organic matter, algae, clay, or runoff material.
 In water supply modelling, turbidity is important because high turbidity can increase treatment requirements and affect disinfection performance \cite{WHOTurbidity2011, Matos2024Turbidity, UMNTurbidity}.
 
@@ -683,7 +683,7 @@ This formulation does not assume that adding a coagulant produces a fixed linear
 Accordingly, it is not represented by $\eta_{k,\mathrm{turb}}$ unless supporting data is available.
 
 \subsection{Alkalinity}
-
+\label{sec:alkalinity}
 Alkalinity measures the ability of water to neutralise acid \cite{ADWG2011, TestNeeds2025Alkalinity, PerfectWater2025Alkalinity}.
 It represents the buffering capacity of water and is relevant to pH stability, corrosion control, treatment performance, remineralisation, and water stability in distribution systems \cite{ADWG2011, PerfectWater2025Alkalinity}.
 
@@ -699,6 +699,7 @@ Therefore, $\mathcal U_{t,\mathrm{alk}}\cap\mathcal R_t=\emptyset$, for all $t\i
 The relationship between alkalinity, dissolved inorganic carbon and pH is addressed separately through carbonate equilibrium in the following sections.
 
 \subsection{Dissolved Inorganic Carbon (DIC)}
+\label{sec:dic}
 
 Motivated by \cite{WOLFGLADROW2007287}, total alkalinity (TA), or Alkalinity (Alk), and dissolved inorganic carbon (DIC) are conservative to mixing, changes in temperature, and pressure. In the carbonate system, TA is also used to measure the concentrations of its respective species, and importantly, $\Hion$, see \cite[Eq. 12]{WOLFGLADROW2007287} for the TA formula (carbonate system only) and \cite[Eq. (1.18)]{Dickson2010} for the DIC formula.
 \begin{align}
@@ -775,28 +776,6 @@ DIC is tracked throughout the treatment sequence to determine the pH, rather tha
 
 \subsection{pH transformation}
 \label{sec:pH}
-
-{\color{red}
-This is for temporary use, may change later.
-\begin{itemize}
-    \item $\text{E}_{\text{CaCO}_3}$ (mg/eq): converts Alk in mg/L as $\text{CaCO}_3$ to eq/L.
-    \item $\theta_\text{DIC}$ (mol/L): equals $10^{-3}$ if DIC is stored in mmol/L.
-\end{itemize}
-For each source $s$ with measured pH and alkalinity $Q_{s,\mathrm{alk}}$ (mg/L as $\mathrm{CaCO_3}$), rearranging Eq.~(\ref{def:alk}) gives
-\begin{equation}\label{eq:source_dic}
-    Q_{s,\mathrm{DIC}}
-    =
-    10^{3}\,\frac{\mathrm{Alk}_s - \kappa(h_s)}{\phi(h_s)},
-    \qquad
-    \mathrm{Alk}_s = \frac{Q_{s,\mathrm{alk}}}{50000},
-    \qquad
-    h_s = 10^{-\mathrm{pH}_s},
-    \qquad
-    \forall s \in \mathcal{S},
-\end{equation}
-where $50000$~mg/eq is half the molar mass of $\mathrm{CaCO_3}$ (see \cite[Eq.~6]{EPAWASPpH}) and the factor $10^3$ converts mol/L to mmol/L.
-Since $\phi(h_s) > 0$, a negative $Q_{s,\mathrm{DIC}}$ can only arise when the measured pH and alkalinity of source $s$ are inconsistent (Lemma~\ref{lemma:signs}), and such a source is rejected during preprocessing.
-}
 
 \subsubsection{pH and hydrogen ion activity}
 
@@ -921,20 +900,19 @@ the corresponding inlet bounds are
 The function $f$ in Eq.~\eqref{eq:f_Hion} is strictly decreasing in $\Hion$, so the blended pH lies within its limits exactly when $f$ has the appropriate sign at the two limits.
 At fixed limits, $\phi$ and $\kappa$ are constants, so these sign conditions are linear in the loads.
 
-\textcolor{red}{Let $\text{E}_{\text{CaCO}_3}$ (mg/eq) convert alkalinity from mg/L as $\mathrm{CaCO_3}$ to eq/L, and let $\theta_\text{DIC}$ (mol/L per unit of stored DIC) convert the stored DIC to mol/L, e.g.\ $\theta_\text{DIC} = 10^{-3}$ when DIC is stored in mmol/L.}
 Consider plant $t$ with $\sum_{s\in\mathcal S} b_{st} > 0$.
 The treated water has
+
 \begin{equation}\label{eq:ph_outlet_alk_dic}
-    \mathrm{Alk}_t = \frac{\ell^{n_{t,\mathrm{alk}}}_{t,\mathrm{alk}}}{\text{E}_{\text{CaCO}_3}\sum_{s\in\mathcal S} b_{st}}\ (\text{eq/L}),
+    \mathrm{Alk}_t = \frac{\ell^{n_{t,\mathrm{alk}}}_{t,\mathrm{alk}}}{\sum_{s\in\mathcal S} b_{st}}\ (\text{eq/L}),
     \qquad
-    \mathrm{DIC}_t = \frac{\theta_\text{DIC}\,\ell^{n_{t,\mathrm{DIC}}}_{t,\mathrm{DIC}}}{\sum_{s\in\mathcal S} b_{st}}\ (\text{mol/L}),
+    \mathrm{DIC}_t = \frac{\ell^{n_{t,\mathrm{DIC}}}_{t,\mathrm{DIC}}}{\sum_{s\in\mathcal S} b_{st}}\ (\text{mol/L}),
 \end{equation}
 where $\mathrm{DIC}_t\ge 0$ because $\ell^i_{tp}\ge 0$ (Table~\ref{tab:variables}).
 
 We derive the unit of measurements as follows.
-According to Table~\ref{tab:variables}, $\ell^{n_{t,\mathrm{alk}}}_{t,\mathrm{alk}}$ and $\ell^{n_{t,\mathrm{DIC}}}_{t,\mathrm{DIC}}$ are measured in $\mathrm{mg/L} \cdot \mathrm{ML/day}$ and $\mathrm{mmol/L} \cdot \mathrm{ML/day}$, respectively.
-Dividing both by $\sum_{s\in\mathcal S} b_{st}$ (ML/day) yields mg/L and mmol/L, respectively.
-Dividing the former by $\text{E}_{\text{CaCO}_3}$ (mg/eq) and multiplying the latter by $\theta_\text{DIC}$ (mol/mmol) gives $\mathrm{Alk}_t$ in eq/L and $\mathrm{DIC}_t$ in mol/L, respectively.
+As defined in Section \ref{sec:alkalinity} and \ref{sec:dic}, $\ell^{n_{t,\mathrm{alk}}}_{t,\mathrm{alk}}$ and $\ell^{n_{t,\mathrm{DIC}}}_{t,\mathrm{DIC}}$ are in (eq/L)$\cdot$(ML/day) and (mol/L)$\cdot$(ML/day), respectively.
+Dividing both by $\sum_{s\in\mathcal S} b_{st}$ (ML/day) gives $\mathrm{Alk}_t$ in eq/L and $\mathrm{DIC}_t$ in mol/L.
 
 By Theorem~\ref{thm:exist_unique_f_hion}, the outlet $\Hion$ is the unique root $\Hion^\ast_t > 0$ of
 \[
@@ -956,17 +934,17 @@ Hence, by~\eqref{eq:raw_ph_range} and~\eqref{eq:ph_h_bounds}, the outlet pH sati
 Multiplying by $\sum_{s\in\mathcal S} b_{st} > 0$ gives the outlet pH constraint
 \begin{equation}\label{eq:ph_outlet}
     \begin{aligned}
-        \frac{\ell^{n_{t,\mathrm{alk}}}_{t,\mathrm{alk}}}{\text{E}_{\text{CaCO}_3}}
-         & \ge \phi(\overline{\Hion})\,\theta_\text{DIC}\,\ell^{n_{t,\mathrm{DIC}}}_{t,\mathrm{DIC}} + \kappa(\overline{\Hion})\sum_{s\in\mathcal S} b_{st}, \\
-        \frac{\ell^{n_{t,\mathrm{alk}}}_{t,\mathrm{alk}}}{\text{E}_{\text{CaCO}_3}}
-         & \le \phi(\underline{\Hion})\,\theta_\text{DIC}\,\ell^{n_{t,\mathrm{DIC}}}_{t,\mathrm{DIC}} + \kappa(\underline{\Hion})\sum_{s\in\mathcal S} b_{st},
+        \ell^{n_{t,\mathrm{alk}}}_{t,\mathrm{alk}}
+         & \ge \phi(\overline{\Hion})\,\ell^{n_{t,\mathrm{DIC}}}_{t,\mathrm{DIC}} + \kappa(\overline{\Hion})\sum_{s\in\mathcal S} b_{st}, \\
+        \ell^{n_{t,\mathrm{alk}}}_{t,\mathrm{alk}}
+         & \le \phi(\underline{\Hion})\,\ell^{n_{t,\mathrm{DIC}}}_{t,\mathrm{DIC}} + \kappa(\underline{\Hion})\sum_{s\in\mathcal S} b_{st},
     \end{aligned}
     \qquad \forall t\in\mathcal T.
 \end{equation}
 The first inequality enforces the lower pH limit and the second the upper limit.
 Each term of~\eqref{eq:ph_outlet} is a charge flow in (eq/L)$\cdot$(ML/day) as follows.
-$\ell^{n_{t,\mathrm{alk}}}_{t,\mathrm{alk}}/\text{E}_{\text{CaCO}_3}$ by the conversion in~\eqref{eq:ph_outlet_alk_dic};
-$\phi(\cdot)\,\theta_\text{DIC}\,\ell^{n_{t,\mathrm{DIC}}}_{t,\mathrm{DIC}}$ since $\phi \mathrm{ (eq/mol)}$ is the charge carried per mole of DIC;
+$\ell^{n_{t,\mathrm{alk}}}_{t,\mathrm{alk}}$ by the conversion in~\eqref{eq:ph_outlet_alk_dic};
+$\phi(\cdot)\,\ell^{n_{t,\mathrm{DIC}}}_{t,\mathrm{DIC}}$ since $\phi \mathrm{ (eq/mol)}$ is the charge carried per mole of DIC;
 and $\kappa(\cdot)\sum_{s\in\mathcal S} b_{st}$ since $\mathrm{H^+}$ and $\mathrm{OH^-}$ carry one ionic charge each, so their mol/L equals eq/L, i.e. $\mathrm{\Hion (mol/L)} = \mathrm{\Hion (eq/L)}$, likewise for $\mathrm{[OH^-]}$.
 
 Since $\phi$ and $\kappa$ are evaluated at the fixed bounds $\underline{\Hion}$ and $\overline{\Hion}$, their values are constants and~\eqref{eq:ph_outlet} is linear in the decision variables.
@@ -977,10 +955,10 @@ If $\sum_{s} b_{st}=0$, then $m_{tu}=0$ by~\eqref{eq:chemical_dose_upper}, all l
 Applying the same argument to the incoming loads $\ell^0_{t,\mathrm{alk}}$ and $\ell^0_{t,\mathrm{DIC}}$ with the inlet bounds~\eqref{eq:ph_h_inlet_bounds} gives
 \begin{equation}\label{eq:ph_inlet}
     \begin{aligned}
-        \frac{\ell^{0}_{t,\mathrm{alk}}}{\text{E}_{\text{CaCO}_3}}
-         & \ge \phi(\overline{\Hion}^{\,\mathrm{in}}_t)\,\theta_\text{DIC}\,\ell^{0}_{t,\mathrm{DIC}} + \kappa(\overline{\Hion}^{\,\mathrm{in}}_t)\sum_{s\in\mathcal S} b_{st}, \\
-        \frac{\ell^{0}_{t,\mathrm{alk}}}{\text{E}_{\text{CaCO}_3}}
-         & \le \phi(\underline{\Hion}^{\,\mathrm{in}}_t)\,\theta_\text{DIC}\,\ell^{0}_{t,\mathrm{DIC}} + \kappa(\underline{\Hion}^{\,\mathrm{in}}_t)\sum_{s\in\mathcal S} b_{st},
+        \ell^{0}_{t,\mathrm{alk}}
+         & \ge \phi(\overline{\Hion}^{\,\mathrm{in}}_t)\,\ell^{0}_{t,\mathrm{DIC}} + \kappa(\overline{\Hion}^{\,\mathrm{in}}_t)\sum_{s\in\mathcal S} b_{st}, \\
+        \ell^{0}_{t,\mathrm{alk}}
+         & \le \phi(\underline{\Hion}^{\,\mathrm{in}}_t)\,\ell^{0}_{t,\mathrm{DIC}} + \kappa(\underline{\Hion}^{\,\mathrm{in}}_t)\sum_{s\in\mathcal S} b_{st},
     \end{aligned}
     \qquad \forall t\in\mathcal T.
 \end{equation}
