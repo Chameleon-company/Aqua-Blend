@@ -2,6 +2,7 @@
 \usepackage[a4paper,margin=2.5cm]{geometry}
 \usepackage{lmodern}
 \usepackage{amsmath,amssymb}
+\usepackage{amsthm}
 \usepackage{booktabs}
 \usepackage{tabularx}
 \usepackage{ltablex}
@@ -14,6 +15,8 @@
 
 \usepackage[colorlinks=true, linkcolor=blue, citecolor=blue, urlcolor=blue]{hyperref}
 \usepackage{xurl}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
 
 \renewcommand{\arraystretch}{1.2}
 \captionsetup{hypcap=false}
@@ -24,6 +27,9 @@
 
 \newcommand{\Hion}[0]{[\mathrm{H}^+]}
 \newcommand{\COtwo}[0]{\mathrm{CO}_2}
+
+\newtheorem{lemma}{Lemma}[section]
+\newtheorem{theorem}{Theorem}[section]
 
 \begin{document}
 \maketitle
@@ -813,6 +819,114 @@ In our formulation, we assume a very dilute solution so that the hydrogen ions b
     \mathrm{pH} = -\log_{10} \Hion
 \end{equation}
 
+\subsubsection{Root-finding method for $\Hion$}
+\label{pH:method}
+
+In this subsection, we shall present a numerical method to determine the root of Eq. (\ref{def:alk}), i.e. bisection method, see \cite[Eq. (14)]{EPAWASPpH}. A closed-form quartic solution exists but is not useful here, see \cite[Eq. (16)]{WOLFGLADROW2007287}.
+
+By moving all terms to one side and we define a new function:
+\begin{equation}
+    \label{eq:f_Hion}
+    \begin{aligned}
+    f \left( \Hion \right) & = (\alpha_1 + 2 \alpha_2)\mathrm{DIC} + \frac{K_w}{\Hion} - \Hion - \text{Alk}\\
+    & = \phi(\Hion)\mathrm{DIC} + \kappa(\Hion) - \text{Alk}
+    \end{aligned}
+\end{equation}
+Therefore, finding $\Hion$ is reduced to finding the roots of $f \left( \Hion \right)$, by using the bisection method to any specified accuracy. This method is possible in our formulae due to Theorem \ref{thm:exist_unique_f_hion}.
+
+\begin{lemma}[Signs of Alk and DIC]\label{lem:signs}
+Alk may be positive or negative, whereas $\mathrm{DIC} \ge 0$. Moreover, $\mathrm{DIC}$ derived from a measured pair $(\Hion, \text{Alk})$ via Eq.~(\ref{def:alk}) is non-negative if and only if $\text{Alk} \ge \kappa(\Hion)$; otherwise the measured pair is inconsistent.
+\end{lemma}
+
+\begin{proof}
+Carbonate species are concentrations and thus non negative~\cite{IUPAC_amountconc}. By Eq.~(\ref{def:TA}), $\text{Alk} < 0 \Leftrightarrow \Hion > [\text{HCO}_3^-] + 2[\text{CO}_3^{2-}] + [\text{OH}^-]$. This occurs in strongly acidic waters and is physically possible. In contrast, $\mathrm{DIC}$ in Eq.~(4) is a sum of non-negative concentrations, so $\mathrm{DIC} \ge 0$. Rearranging Eq.~(\ref{def:alk}) gives
+\[
+\mathrm{DIC} = \frac{\text{Alk} - \kappa(\Hion)}{\phi(\Hion)} .
+\]
+Since $\phi(\Hion) > 0$, we have $\mathrm{DIC} \ge 0 \iff \text{Alk} \ge \kappa(\Hion)$. From aforementioned non-negativity of carbonate concentrations:
+\[
+\text{Alk} - \kappa(\Hion) = [\text{HCO}_3^-] + 2[\text{CO}_3^{2-}] \ge 0 .
+\]
+Hence a computed $\mathrm{DIC} < 0$ can only arise when the measured pH and alkalinity are inconsistent.
+\end{proof}
+
+
+\begin{lemma}[Monotonicity of $f \left( \Hion \right)$]
+\label{lemma:monotonicity}
+    For $\mathrm{DIC} \ge 0$, $f(\Hion)$ is strictly decreasing in $\Hion > 0$, and thus has at most one root.
+\end{lemma}
+\begin{proof}
+    Recall:
+    \begin{align*}
+        \phi(\Hion) & = \alpha_1 + 2\alpha_2 = \frac{K_1\Hion + 2K_1 K_2}{\Hion^2 + K_1 \Hion + K_1 K_2}\\
+        \kappa(\Hion) & = \frac{K_w}{\Hion} - \Hion
+    \end{align*}
+    Differentiating them with respect to $\Hion$ gives:
+    \begin{align*}
+        \phi'(\Hion) & =
+        \frac{K_1 \left( \Hion^2 + K_1 \Hion + K_1 K_2 \right) - (K_1\Hion + 2K_1K_2)(2\Hion + K_1)}{(\Hion^2 + K_1 \Hion + K_1 K_2)^2} \\
+        & = \frac{-K_1\Hion^2 - 4K_1K_2\Hion - K_1^2K_2}{(\Hion^2 + K_1 \Hion + K_1 K_2)^2} \\
+        \kappa'(\Hion) & = -\frac{K_w}{(\Hion)^2} - 1
+    \end{align*}
+    Therefore, $\phi'(\Hion) < 0$ and $\kappa'(\Hion) < 0$ for $\Hion > 0$. From the established formulae of $f\left(\Hion\right)$ in Eq. (\ref{eq:f_Hion}), we have:
+    \begin{align*}
+        f'\left(\Hion\right) = \phi'(\Hion) \mathrm{DIC} + \kappa'(\Hion) < 0
+    \end{align*}
+    Therefore, $f\left(\Hion\right)$ is a strictly decreasing function.
+\end{proof}
+
+\begin{theorem}[Existence and uniqueness of solution to $f(\Hion) = 0$]
+    \label{thm:exist_unique_f_hion}
+    For $\mathrm{DIC} \ge 0$, $f(\Hion) = 0$ has exactly one root in $\Hion > 0$.
+\end{theorem}
+
+\begin{proof}
+    Let $\Hion > 0$. Recall:
+    \[
+        f(\Hion) = \phi(\Hion)\mathrm{DIC} + \kappa(\Hion) - \text{Alk}
+    \]
+    where $\phi(\Hion)$ is continuous on $(0, \infty)$ since it is a quotient of polynomials whose denominator $\Hion^2 + K_1\Hion + K_1K_2$ is positive for $\Hion > 0$. Similarly, $\kappa(\Hion)$ is continuous in $(0, \infty)$ since it is a quotient function whose denominator $\Hion$ is non-zero, see Eq. (\ref{def:alk}). Therefore, $f(\Hion)$ is continuous on $(0, \infty)$. Next, we consider two cases:
+    \begin{itemize}
+        \item (Infinitely) acidic: $\Hion \to +\infty  \Rightarrow \phi(\Hion) \to 0 \text{ and } \kappa(\Hion) \to -\infty \Rightarrow f \to -\infty$
+        \item (Infinitely) alkaline: $\Hion \to 0^+  \Rightarrow \phi(\Hion) \to 2 \text{ and } \kappa(\Hion) \to +\infty \Rightarrow f \to +\infty$
+    \end{itemize}
+    Therefore, $f: (0, +\infty) \mapsto (-\infty, +\infty)$ is continuous, and there exist $0 < a < b$ with $f(a) > 0 > f(b)$. By the Intermediate Value Theorem, there must exist $h^\ast \in (a, b)$ such that $f(h^\ast) = 0$. By Lemma \ref{lemma:monotonicity}, such $h^\ast$ is unique.
+\end{proof}
+
+Having successfully established the existence of a unique root above, we can now calculate the pH or $\Hion$, see Algorithm \ref{alg:pH}. Noticeably, for numerical stability, we shall bisect on the pH rather than $\Hion$. Therefore, we shall use the following function:
+\[
+g(\text{pH}) = f(10^{-\text{pH}})
+\]
+Since $f(\cdot)$ is a strictly decreasing function and $\Hion = 10^{-\text{pH}}$ is strictly decreasing, $g(\cdot)$ is a strictly increasing function and inherits all properties of $f(\cdot)$ established earlier, importantly the existence of unique root to $g(\text{pH}^\ast) = 0$.
+
+Shortly, we specify a desired order of accuracy, called $\epsilon$, and a physically reasonable pH range, i.e. $[\text{pH}_\text{lo}, \text{pH}_\text{hi}] = [0, 14]$, otherwise any out-of-bound values may be subject to system errors, and indeed the extremes of $[0, 14]$ are also unreasonable. Therefore, in Algorithm \ref{alg:pH}, we iteratively reduce this pH range by evaluating its current mid-point, $\text{pH}_\text{mid}$, using $g(\cdot)$. As our goal is to determine the root of $g(\cdot)$, i.e. $g(\text{pH}_\text{mid}) = 0$, any values giving $g(\text{pH}_\text{mid}) < 0$ raises $\text{pH}_\text{lo}$ whereas $g(\text{pH}_\text{mid}) > 0$ lowers $\text{pH}_\text{hi}$. We shall terminate once $\text{pH}_\text{hi} - \text{pH}_\text{lo} \le \epsilon$, i.e. $g(\text{pH}_\text{mid}) \approx 0$ within a margin of error. We use $\epsilon = 10^{-9}$.
+
+\begin{algorithm}
+\caption{pH derivation from Alk and $\mathrm{DIC}$}
+\label{alg:pH}
+\begin{algorithmic}
+\Require $\text{Alk}$ (eq/L); $\mathrm{DIC}$ (mol/L); $K_1, K_2, K_w$; bracket $[\text{pH}_{\mathrm{lo}}, \text{pH}_{\mathrm{hi}}] = [0, 14]$; tolerance $\epsilon > 0$
+\Ensure pH and $\Hion$ with $f(\Hion) \approx 0$
+\If{$\mathrm{DIC} < 0$}
+    \State \textbf{stop}: inconsistent input (Lemma~\ref{lem:signs})
+\EndIf
+\If{$g(\text{pH}_{\mathrm{lo}}) > 0$ \textbf{or} $g(\text{pH}_{\mathrm{hi}}) < 0$}
+    \State \textbf{stop}: pH outside $[0, 14]$\textcolor{red}{;}
+\EndIf
+\While{$\text{pH}_{\mathrm{hi}} - \text{pH}_{\mathrm{lo}} > \epsilon$}
+    \State $\text{pH}_{\mathrm{mid}} \gets \text{pH}_{\mathrm{lo}} +  (\text{pH}_{\mathrm{hi}} - \text{pH}_{\mathrm{lo}})/2$
+    \If{$g(\text{pH}_{\mathrm{mid}}) < 0$}
+        \State $\text{pH}_{\mathrm{lo}} \gets \text{pH}_{\mathrm{mid}}$
+    \Else
+        \State $\text{pH}_{\mathrm{hi}} \gets \text{pH}_{\mathrm{mid}}$
+    \EndIf
+\EndWhile
+\State $\mathrm{pH} \gets (\text{pH}_{\mathrm{lo}} + \text{pH}_{\mathrm{hi}})/2$; \quad $\Hion \gets 10^{-\mathrm{pH}}$
+\State \Return pH, $\Hion$
+\end{algorithmic}
+\end{algorithm}
+
+
 \subsubsection{Linear pH constraints}
 \label{pH:constraints}
 
@@ -922,7 +1036,7 @@ Applying the same argument to the incoming loads $\ell^0_{t,\mathrm{alk}}$ and $
 If plant $t$ has no inlet pH limit,~\eqref{eq:ph_inlet} is not imposed for that plant.
 
 \subsubsection{Blended pH recovery after optimisation}
-\label{pH:method}
+\label{pH:recovery}
 
 The optimisation model constrains pH through the scaled transformed source value $Q_{s,\mathrm{pH}}$ in nmol/L.
 After the solver finds the optimal source-to-plant flows, the blended hydrogen ion concentration at plant $t$ is calculated as
