@@ -674,34 +674,28 @@ the incoming blend need only be treatable by the plant, while the treated water 
 Turbidity measures the cloudiness of water and is associated with suspended particles such as sediment, organic matter, algae, clay, or runoff material.
 In water supply modelling, turbidity is important because high turbidity can increase treatment requirements and affect disinfection performance \cite{WHOTurbidity2011, Matos2024Turbidity, UMNTurbidity}.
 
-For turbidity, the quality parameter is represented by setting $p=\mathrm{turb}$.
-Thus, $Q_{s,\mathrm{turb}}$ denotes the turbidity value of source $s$, while $\underline{I}_{t,\mathrm{turb}}$ and $\overline{I}_{t,\mathrm{turb}}$ define the inlet range accepted by plant $t$ and $\underline{Q}_{\mathrm{turb}}$ and $\overline{Q}_{\mathrm{turb}}$ define the required outlet range.
+Turbidity is represented by setting $p=\mathrm{turb}$, with values expressed in NTU and corresponding quality loads in $\mathrm{NTU}\cdot\mathrm{ML/day}$.
+
 
 Turbidity is handled primarily through the removal process formulation.
 The ordered parameter-specific treatment sequence $\mathcal U_{t,\mathrm{turb}}$ includes only processes that act on turbidity.
 This formulation does not assume that adding a coagulant produces a fixed linear reduction in turbidity; such a treatment response depends on water quality and operating conditions and therefore requires a separately justified or calibrated relationship \cite{Huang2025CoagulantDosing}.
-Accordingly, it is not represented by $\eta_{k,\mathrm{turb}}$ unless supporting data are available.
+Accordingly, it is not represented by $\eta_{k,\mathrm{turb}}$ unless supporting data is available.
 
 \subsection{Alkalinity}
 
 Alkalinity measures the ability of water to neutralise acid \cite{ADWG2011, TestNeeds2025Alkalinity, PerfectWater2025Alkalinity}.
 It represents the buffering capacity of water and is relevant to pH stability, corrosion control, treatment performance, remineralisation, and water stability in distribution systems \cite{ADWG2011, PerfectWater2025Alkalinity}.
 
-For alkalinity, the quality parameter is represented by setting $p=\mathrm{alk}$.
-Thus, $Q_{s,\mathrm{alk}}$ denotes the source alkalinity.
+Alkalinity is represented by setting $p=\mathrm{alk}$, with concentrations expressed in eq/L for calculations within the model and corresponding quality loads in $(\mathrm{eq/L})\cdot\mathrm{ML/day}$, as in~\cite{EPAWASPpH}.
 
-For the current formulation, no fixed fractional removal of
-alkalinity is assumed. Therefore, $\mathcal U_{t,\mathrm{alk}}\cap\mathcal R_t=\emptyset$, for all $t\in\mathcal T$, as changes in alkalinity must be considered alongside their nonlinear effect on pH.
-
-The final treated alkalinity load at plant $t$ is
-\begin{equation}\label{eq:alkalinity_post_treatment}
-    \ell^{n_{t,\mathrm{alk}}}_{t,\mathrm{alk}}
-    =
-    \ell^0_{t,\mathrm{alk}}
-    +
-    \sum_{u\in\mathcal U_{t,\mathrm{alk}}\setminus\mathcal R_t}
-    \eta_{k_{tu},\mathrm{alk}}m_{tu}.
+For input data and reported results, alkalinity is expressed in mg/L as $\mathrm{CaCO_3}$. The conversion between these units is given by~\cite[Eq.~6]{EPAWASPpH}:
+\begin{equation}\label{eq:alk_unit_conversion}
+    \text{Alk}_{\mathrm{mg\,CaCO_3/L}} = 50\,000\,\text{Alk}_{\mathrm{eq/L}}.
 \end{equation}
+
+For the current formulation, no fixed fractional removal of alkalinity is assumed.
+Therefore, $\mathcal U_{t,\mathrm{alk}}\cap\mathcal R_t=\emptyset$, for all $t\in\mathcal T$, as changes in alkalinity must be considered alongside their nonlinear effect on pH.
 The relationship between alkalinity, dissolved inorganic carbon and pH is addressed separately through carbonate equilibrium in the following sections.
 
 \subsection{Dissolved Inorganic Carbon (DIC)}
@@ -768,7 +762,8 @@ The DIC fractions, $\alpha_1$ and $\alpha_2$, can then be directly determined by
     \label{eq:alpha2_w_constants}
 \end{align}
 \subsubsection{DIC as a water quality parameter}
-DIC is included in the formulation by setting $p=\mathrm{DIC}$. Unlike pH, DIC can be blended using a volume-weighted average, under the assumption of no carbon exchange with the surroundings.
+DIC is included in the formulation by setting $p=\mathrm{DIC}$, with concentrations expressed in mol/L and corresponding quality loads in $(\mathrm{mol/L})\cdot\mathrm{ML/day}$.
+Unlike pH, DIC can be blended using a volume-weighted average, under the assumption of conservative mixing.
 
 Where source DIC measurements are unavailable, DIC can be estimated from the source alkalinity and pH by rearranging Eq.~\eqref{def:alk}:
 \begin{equation}\label{eq:dic_from_alk}
