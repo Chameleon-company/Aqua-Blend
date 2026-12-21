@@ -13,7 +13,7 @@ The ERD uses:
 - The supplied Supabase primary-key, foreign-key and unique-constraint results.
 - The six previously supplied FK nullability confirmations.
 - The supplied FK constraint-name/definition output, including repeated constraints and conflicting `ON DELETE` actions.
-- The latest supplied `table_relationships.md` (`table_relationships(3).md`).
+- The latest supplied `table_relationships.md` (`table_relationships(1).md`).
 - The `Final_Data` column definition and data-quality information previously supplied for the project.
 
 `Final_Data` is shown as a separate table. The supplied constraints do not report a foreign key from `Final_Data.source_id` to either `sources.source_id` or `WaterSources.Id`.
