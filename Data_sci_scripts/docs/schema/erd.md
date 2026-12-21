@@ -41,7 +41,7 @@ erDiagram
     }
     milp_model_input {
         uuid id PK
-        int run_id FK UK
+        int run_id FK, UK
         int scenario_id FK
     }
     milp_model_output {
