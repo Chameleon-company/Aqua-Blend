@@ -31,7 +31,7 @@ The script `data_quality_report.py` reads a CSV export of `Final_Data` and appli
 
 ### 1.2 Automated tests
 
-`test_data_quality_report.py` has 4 tests for timestamp normalisation and duplicate detection. All 4 pass.
+[`test_data_quality_report.py`](test_data_quality_report.py) has 4 tests for timestamp normalisation and duplicate detection. All 4 pass on master (21 December 2026, `python -m pytest Data_sci_scripts/data_quality_report -v`: `4 passed`).
 
 | Test | Checks that |
 |---|---|
@@ -44,7 +44,7 @@ The script was also checked against a synthetic file built to match the known fi
 
 ### 1.3 ETL pipeline checks
 
-The cleaning script (`clean_wmis_batch1_standalone.py`) and the validation in the upload script (`supabase_final_data_upsert.py`) from PR #65 were checked by running the cleaner on a small test file of raw WMIS rows and running the upload validation rules on its output. The full Airflow run and the upload to Supabase were not run.
+The cleaning script (`clean_wmis_batch1_standalone.py`) and the validation in the upload script (`supabase_final_data_upsert.py`) from PR #65 were checked by running the cleaner on a small test file of raw WMIS rows and running the upload validation rules on its output. The test file and the command are in the appendix, so the results can be reproduced. The full Airflow run and the upload to Supabase were not run.
 
 ---
 
@@ -52,35 +52,48 @@ The cleaning script (`clean_wmis_batch1_standalone.py`) and the validation in th
 
 ### 2.1 Data (`Final_Data`)
 
+Source: [`data_quality_report.md`](data_quality_report.md) and the CSV files in [`output/`](output/), produced by the data-quality report (merged in PR #67).
+
 | Result | Value |
 |---|---|
 | Rows / monitoring locations | 32,339 / 46 (44 daily, 2 irregular reservoirs) |
 | Missing dates at daily stations | 0 |
-| All-zero rows (`all_zero_reading`) | 663: Lake Lookout @ Bael Bael 348, Avoca River @ Quambatook 315 |
+| All-zero rows (`all_zero_reading`) | 663 rows where pH, temperature and turbidity are all 0: Lake Lookout @ Bael Bael 348, Avoca River @ Quambatook 315 |
 | Valid coverage at those two stations | 52.4% and 56.9%, although both have a row for every day |
 | Stations flagged `data_ended` and `low_coverage` | 2 (the same two stations) |
-| Lone zeros (`suspect_zero`) | 1 (Thomson Reservoir, pH 0 on 1992-04-22) |
-| Turbidity above 500 (`extreme_value`) | 111, kept and counted as valid coverage |
+| Lone zeros (`suspect_zero`) | 1 row where only pH is 0 (Thomson Reservoir, 1992-04-22; its other values are real) |
+| Turbidity above 500 (`extreme_value`) | 111, kept and counted as valid coverage (see the note below) |
 | Duplicates | 0 |
 | Missing values | temperature about 12%, alkalinity about 90%, colour 100% |
 | Constant alkalinity | 3 locations (Thomson, O'Shannassy, Barwon River @ Geelong), the same 3 that hold all cost and capacity values, so these values were likely entered by hand |
 
-The out-of-range counts (pH 664, temperature 663) are almost entirely the all-zero rows; there are no other out-of-range values.
+**How the zero counts fit together:**
+
+| Count | Made up of |
+|---|---|
+| 664 rows with pH = 0 | 663 all-zero rows + 1 lone pH 0 at Thomson |
+| 663 rows with temperature = 0 | the 663 all-zero rows only |
+| 663 rows with turbidity = 0 | the 663 all-zero rows only |
+| 664 suspect dates | 348 at Lake Lookout + 315 at Avoca (daily stations, one row per date) + 1 at Thomson. Thomson is an irregular station, so its suspect date is reported separately and is not part of the daily coverage percentages |
+
+So the out-of-range counts in the report (pH 664, temperature 663) are these same zero rows. There are no other out-of-range values.
+
+**Why extreme turbidity still counts towards coverage:** coverage measures whether a real reading exists for a date. An all-zero row means nothing valid was recorded, so that date is suspect. A turbidity reading above 500 NTU is still a reading, and very high turbidity is physically possible during floods and high river flows. So these 111 rows are kept and flagged `extreme_value` for review, but they still count as covered dates. Removing them would understate coverage and could hide real high-flow events that the MILP needs to see. If a reviewer later confirms a value is a sensor error, its flag can be changed so the date becomes suspect. This rule follows the data-wrangling conventions (section 5: flag, never delete).
 
 **Main finding:** a row count makes the two zero-filled stations look complete. Counting suspect dates separately shows that about half of their 2023–2024 data is not real.
 
 ### 2.2 ETL pipeline (PR #65)
 
-Four issues were found and confirmed on the merged code. They were reported on PR #65 with tested fixes and are **not yet fixed**.
+Four issues were found and confirmed on the merged code. They were reported in a comment on [PR #65](https://github.com/Chameleon-company/Aqua-Blend/pull/65) with tested fixes and are **not yet fixed**. Code links point to the exact lines on master.
 
-| # | Issue | Effect |
-|---|---|---|
-| 1 | `M/D/YYYY` dates get 1900 added to the year (`1/2/2024` becomes `3924/01/02`) | A wrong date passes validation and would be uploaded |
-| 2 | Non-numeric values such as `<0.5` are turned into blanks with no warning | Below-detection-limit results are lost silently |
-| 3 | WMIS `quality_code` is downloaded but dropped | The evidence that explains zero readings (for example code 161) is lost |
-| 4 | Rows with pH, turbidity and temperature all 0 pass validation | The zero-fill problem can be loaded again |
+| # | Issue | Code | Test input | Observed result |
+|---|---|---|---|---|
+| 1 | `M/D/YYYY` dates get 1900 added to the year | [cleaner, line 100](https://github.com/Chameleon-company/Aqua-Blend/blob/0f701e908cf987b64c005d73ace1763bf1acedd1/Data_sci_scripts/clean_wmis_batch1_standalone.py#L100) | `1/2/2024` | `3924/01/02`, which pandas 3 accepts as a valid date, so it passes validation and would be uploaded |
+| 2 | Non-numeric values are turned into blanks with no warning | [cleaner, line 164](https://github.com/Chameleon-company/Aqua-Blend/blob/0f701e908cf987b64c005d73ace1763bf1acedd1/Data_sci_scripts/clean_wmis_batch1_standalone.py#L164) | turbidity `<0.5` | blank turbidity, no warning |
+| 3 | WMIS `quality_code` is downloaded but dropped | [cleaner, line 177](https://github.com/Chameleon-company/Aqua-Blend/blob/0f701e908cf987b64c005d73ace1763bf1acedd1/Data_sci_scripts/clean_wmis_batch1_standalone.py#L177) | rows with `quality_code` 161 | no `quality_code` column in the cleaned output |
+| 4 | Rows with pH, turbidity and temperature all 0 pass validation | [upload script, lines 219–220](https://github.com/Chameleon-company/Aqua-Blend/blob/0f701e908cf987b64c005d73ace1763bf1acedd1/Data_sci_scripts/supabase_final_data_upsert.py#L219-L220) | pH 0, turbidity 0, temperature 0 | passes the pH 0–14 check; no warning |
 
-One question was also raised: the cleaner labels reservoirs `Surface Water (Reservoir)`, while existing `Final_Data` rows use `Surface Water (On-stream Reservoir)`.
+One question was also raised: the cleaner labels reservoirs `Surface Water (Reservoir)` ([line 70](https://github.com/Chameleon-company/Aqua-Blend/blob/0f701e908cf987b64c005d73ace1763bf1acedd1/Data_sci_scripts/clean_wmis_batch1_standalone.py#L70)), while existing `Final_Data` rows use `Surface Water (On-stream Reservoir)`.
 
 ---
 
@@ -113,3 +126,27 @@ pip install pandas pytest
 python Data_sci_scripts/data_quality_report/data_quality_report.py --input Final_Data.csv
 python -m pytest Data_sci_scripts/data_quality_report -q
 ```
+
+---
+
+## Appendix: reproducing the ETL results
+
+Save this as `raw.csv` (six raw WMIS rows, made up for testing):
+
+```csv
+station,station_name,parameter,variable_code,datasource,matched_variable_name,datetime,value,quality_code
+415224,LAKE LOOKOUT @ BAEL BAEL,pH,810.00,WQ,pH,2024-03-01 00:00:00,0,161
+415224,LAKE LOOKOUT @ BAEL BAEL,Turbidity,811.00,WQ,Turbidity,2024-03-01 00:00:00,0,161
+415224,LAKE LOOKOUT @ BAEL BAEL,Water Temperature,450.00,WQ,Water Temperature,2024-03-01 00:00:00,0,161
+225103,THOMSON RESERVOIR,pH,810.00,WQ,pH,2024-03-01 00:00:00,7.2,1
+225103,THOMSON RESERVOIR,Turbidity,811.00,WQ,Turbidity,2024-03-01 00:00:00,<0.5,1
+226000,MORWELL R @ YALLOURN,pH,810.00,WQ,pH,1/2/2024,7.0,1
+```
+
+Then run the cleaner from the repository root:
+
+```
+python Data_sci_scripts/clean_wmis_batch1_standalone.py raw.csv --out cleaned.csv
+```
+
+In `cleaned.csv`: the Morwell row's date is `3924/01/02` (issue 1), Thomson's turbidity is blank (issue 2), there is no `quality_code` column (issue 3), and the Lake Lookout row has pH, turbidity and temperature all 0 (issue 4: it passes the upload script's pH 0–14 check).
