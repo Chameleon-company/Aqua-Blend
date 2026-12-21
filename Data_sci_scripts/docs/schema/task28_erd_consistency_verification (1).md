@@ -1,4 +1,4 @@
-# AquaBlend Sprint 2 – Task 28: ERD Consistency Verification
+# AquaBlend – ERD Consistency Verification Document
 
 ## 1. Purpose
 
