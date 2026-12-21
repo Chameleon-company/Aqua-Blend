@@ -223,7 +223,7 @@ The output shows matching `ON DELETE` actions for these five pairs. Confirm the 
 ### 7.3 ERD treatment
 
 - Keep one ERD relationship for each logical FK column relationship.
-- Do not remove, merge or alter physical constraints as part of Task 26 documentation.
+- Do not remove, merge or alter physical constraints as part of ERD documentation.
 - The supplied output reports conflicting referential actions for the eight relationships in Section 7.1. They cannot be represented by one unambiguous action until the mentor/database owner decides the intended behavior.
 - The repeated definitions in Section 7.2 should be recorded for review, not drawn as duplicate relationship lines.
 - Check Entity Framework models and migration history alongside the live catalog before any approved database cleanup.
