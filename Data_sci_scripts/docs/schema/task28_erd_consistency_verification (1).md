@@ -235,7 +235,7 @@ These are repeated FK definitions in the supplied output. Confirm their full def
 
 The FK constraint output supplied here does not include child-column nullability. It therefore does not establish whether the remaining FK columns are nullable or `NOT NULL`. Retain the six previously confirmed nullable columns as optional; leave all other nullability values as “Not supplied” until the nullability query results are provided. Do not infer nullability from `ON DELETE SET NULL` or `ON DELETE RESTRICT`.
 
-## 8. Task 28 acceptance checklist
+## 8. Verification checklist
 
 | Verification item | Current status |
 |---|---|
