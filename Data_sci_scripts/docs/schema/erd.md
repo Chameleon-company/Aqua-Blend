@@ -1,4 +1,4 @@
-# AquaBlend Sprint 2 – Task 26: Final Entity Relationship Diagram
+# AquaBlend –  Final Entity Relationship Diagram
 
 ## 1. Purpose
 
