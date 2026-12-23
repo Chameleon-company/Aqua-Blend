@@ -209,10 +209,10 @@ public class RunCreationAndAggregateTests : IDisposable
         }
         finally
         {
-            // All test classes share one in-memory database (Program.cs reads
-            // InMemoryDatabaseName before AquaBlendApiFactory's override applies), so a
-            // deliberately corrupted scenario left behind makes GET /api/scenarios return
-            // 422 in whichever tests run after this one. Restore the original JSON.
+            // Restore the original JSON so the deliberately corrupted scenario never outlives
+            // this test. Since #91 each test class has its own in-memory database, so this is
+            // hardening rather than a requirement: it keeps the seed data clean for the other
+            // tests that share this class's database.
             using var restoreDb = NewDbContext();
             var scenario = await restoreDb.Scenarios.FirstAsync(s => s.ExternalId == scenarioId);
             scenario.FormStateJson = originalJson;

@@ -163,7 +163,10 @@ public class WaterSourceService
     }
 
     /// <summary>
-    /// Scenario IDs whose canonical JSON contains a "source_id" equal to <paramref name="sourceId"/>.
+    /// Scenario IDs whose stored JSON references <paramref name="sourceId"/>. Two formats are
+    /// stored (see ScenarioJsonAdapter): canonical documents use "source_id", and older rows
+    /// saved in the frontend's camelCase form-state format use "sourceId". Both are checked
+    /// until those older rows are migrated (backlog tasks 83 to 86, unify the naming).
     /// FormStateJson is jsonb, and PostgreSQL re-formats jsonb text, so a SQL text search is
     /// not reliable. Scenarios are few, so the JSON is parsed here instead, which behaves
     /// the same on PostgreSQL and the in-memory test provider.
@@ -203,7 +206,7 @@ public class WaterSourceService
             case JsonValueKind.Object:
                 foreach (var property in element.EnumerateObject())
                 {
-                    if (property.Name == "source_id"
+                    if ((property.Name == "source_id" || property.Name == "sourceId")
                         && property.Value.ValueKind == JsonValueKind.String
                         && property.Value.GetString() == sourceId)
                     {
