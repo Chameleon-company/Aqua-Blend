@@ -232,8 +232,7 @@ def test_all_constraint_families_are_created(
         "plant_flow_balance",
         "source_plant_link_capacity",
         "plant_zone_link_capacity",
-        "source_link_activation",
-        "plant_link_activation",
+
         "quality_lower_bound",
         "quality_upper_bound",
         "inlet_quality_lb",
@@ -263,8 +262,7 @@ def test_constraint_indices_match_network(
     assert set(model.plant_flow_balance) == {"T1"}
     assert set(model.source_plant_link_capacity) == {("S1", "T1"), ("S2", "T1")}
     assert set(model.plant_zone_link_capacity) == {("T1", "Z1")}
-    assert set(model.source_link_activation) == {("S1", "T1"), ("S2", "T1")}
-    assert set(model.plant_link_activation) == {("T1", "Z1")}
+
     assert set(model.inlet_quality_lb) == {("T1", "turbidity")}
     assert set(model.inlet_quality_ub) == {("T1", "turbidity")}
     assert set(model.initial_quality_load) == {("T1", "turbidity")}
@@ -288,13 +286,12 @@ def test_feasible_values_satisfy_all_constraints(
 
     model.beta["T1"].set_value(1)
 
-    model.gamma["S1", "T1"].set_value(1)
-    model.gamma["S2", "T1"].set_value(0)
+
 
     model.b["S1", "T1"].set_value(30.0)
     model.b["S2", "T1"].set_value(0.0)
 
-    model.delta["T1", "Z1"].set_value(1)
+
     model.c["T1", "Z1"].set_value(30.0)
     # No removal is chosen, so all stage loads equal the 30-unit inlet load.
     for process in parameters.removal_processes_by_plant["T1"]:
@@ -526,51 +523,42 @@ def test_flow_is_conserved_per_plant_not_network_wide(
 
 
 # Link Constraints / Activation
-def test_closed_source_plant_link_rejects_positive_flow(
+# Source and plant activation / flow constraints
+
+def test_inactive_source_cannot_withdraw_or_send_flow(
     model: pyo.ConcreteModel,
 ) -> None:
-    """Check that flow cannot use an inactive source-to-plant link."""
-    model.gamma["S1", "T1"].set_value(0)
+    """An inactive source cannot withdraw or send water."""
+    model.alpha["S1"].set_value(0)
+
+    model.a["S1"].set_value(1.0)
+    source_capacity = model.source_max_withdrawal["S1"]
+    assert pyo.value(source_capacity.body) > pyo.value(source_capacity.upper)
+
+    model.a["S1"].set_value(0.0)
     model.b["S1", "T1"].set_value(1.0)
 
-    constraint = model.source_plant_link_capacity["S1", "T1"]
+    flow_balance = model.source_flow_balance["S1"]
+    assert abs(pyo.value(flow_balance.body)) > 1e-8
 
-    assert pyo.value(constraint.body) > pyo.value(constraint.upper)
 
-
-def test_closed_plant_zone_link_rejects_positive_flow(
-    two_plant_model: pyo.ConcreteModel,
+def test_inactive_plant_cannot_receive_or_send_flow(
+    model: pyo.ConcreteModel,
 ) -> None:
-    """A closed plant-to-zone link cannot carry positive flow.
+    """An inactive plant cannot process or deliver water."""
+    model.beta["T1"].set_value(0)
 
-    Complements the corresponding source-to-plant test by checking the plant-to-zone
-    capacity constraint.
-    """
-    two_plant_model.delta["T1", "Z1"].set_value(0)
-    two_plant_model.c["T1", "Z1"].set_value(1.0)
+    model.b["S1", "T1"].set_value(1.0)
+    model.b["S2", "T1"].set_value(0.0)
 
-    constraint = two_plant_model.plant_zone_link_capacity["T1", "Z1"]
+    throughput = model.plant_max_throughput["T1"]
+    assert pyo.value(throughput.body) > pyo.value(throughput.upper)
 
-    assert pyo.value(constraint.body) > pyo.value(constraint.upper)
+    model.b["S1", "T1"].set_value(0.0)
+    model.c["T1", "Z1"].set_value(1.0)
 
-
-def test_arc_cannot_be_open_when_its_node_is_off(
-    two_plant_model: pyo.ConcreteModel,
-) -> None:
-    """An arc cannot be active when its upstream node is inactive.
-
-    Setting the arc binary to one while its upstream node binary is zero must violate
-    the activation constraint on both sides of the network.
-    """
-    two_plant_model.gamma["S1", "T1"].set_value(1)
-    two_plant_model.alpha["S1"].set_value(0)
-    source_side = two_plant_model.source_link_activation["S1", "T1"]
-    assert pyo.value(source_side.body) > pyo.value(source_side.upper)
-
-    two_plant_model.delta["T1", "Z1"].set_value(1)
-    two_plant_model.beta["T1"].set_value(0)
-    plant_side = two_plant_model.plant_link_activation["T1", "Z1"]
-    assert pyo.value(plant_side.body) > pyo.value(plant_side.upper)
+    flow_balance = model.plant_flow_balance["T1"]
+    assert abs(pyo.value(flow_balance.body)) > 1e-8
 
 
 # Quality Constraints
