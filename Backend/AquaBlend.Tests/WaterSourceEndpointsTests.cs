@@ -14,10 +14,9 @@ namespace AquaBlend.Tests;
 /// 500 on PostgreSQL), and scenarios would fail with a 422 the next time they are saved.
 /// Both cases should return a clear 409 and leave the source in place.
 ///
-/// Note: every test class currently shares one in-memory database (Program.cs reads
-/// InMemoryDatabaseName before AquaBlendApiFactory's override is applied). So these tests
-/// never touch seed data: each creates its own source, link or scenario and removes
-/// everything it added in a finally block, even if an assertion fails.
+/// Each test class has its own in-memory database (#91). These tests still never touch seed
+/// data: each creates its own source, link or scenario and removes everything it added in a
+/// finally block, even if an assertion fails.
 /// </summary>
 public class WaterSourceEndpointsTests : IDisposable
 {
@@ -132,6 +131,43 @@ public class WaterSourceEndpointsTests : IDisposable
                     ExternalId = scenarioId,
                     Status = "draft",
                     FormStateJson = $"{{\"sources\":[{{\"source_id\":\"{source.SourceId}\",\"enabled\":true}}]}}",
+                    ValidationIssuesJson = "[]",
+                });
+                await db.SaveChangesAsync();
+            });
+
+            var deleteResponse = await _client.DeleteAsync($"/api/sources/{source.SourceId}");
+
+            Assert.Equal(HttpStatusCode.Conflict, deleteResponse.StatusCode);
+            var body = await deleteResponse.Content.ReadAsStringAsync();
+            Assert.Contains("SOURCE_IN_USE", body);
+            Assert.Contains(scenarioId, body);
+            var getResponse = await _client.GetAsync($"/api/sources/{source.SourceId}");
+            Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
+        }
+        finally
+        {
+            await CleanUpAsync(source.SourceId, scenarioId: scenarioId);
+        }
+    }
+
+    [Fact]
+    public async Task Delete_SourceUsedByLegacyFormatScenario_ReturnsConflictAndKeepsSource()
+    {
+        // Older scenarios were stored in the frontend's camelCase form-state format, where the
+        // key is "sourceId" rather than "source_id" (see ScenarioJsonAdapter). Those scenarios
+        // still use the source, so the delete must be blocked for them too.
+        const string scenarioId = "SCN-TEST-M4-LEGACY";
+        var source = await CreateSourceAsync("Source In A Legacy Scenario");
+        try
+        {
+            await WithDbAsync(async db =>
+            {
+                db.Scenarios.Add(new Scenario
+                {
+                    ExternalId = scenarioId,
+                    Status = "draft",
+                    FormStateJson = $"{{\"scenarioName\":\"Legacy scenario\",\"sources\":[{{\"sourceId\":\"{source.SourceId}\",\"enabled\":true}}]}}",
                     ValidationIssuesJson = "[]",
                 });
                 await db.SaveChangesAsync();
