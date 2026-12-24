@@ -9,6 +9,7 @@
 Acceptance Criteria:
 
 - Navigating to /sources displays a list of water sources with type, availability status, model-readiness badge, cost, quality summary.
+- Users can filter the list by type, availability, model-ready status and data quality (measured or estimated).
 
 ## User Story 2
 
@@ -17,6 +18,7 @@ Acceptance Criteria:
 Acceptance Criteria:
 
 - Users can create a new scenario or edit an existing scenario
+- Validation must pass before a run can be submitted.
 
 ## User Story 3
 
@@ -26,7 +28,7 @@ Acceptance Criteria:
 
 - Users can start a standard run (or a forced re-run) from a ready scenario page and receive a unique runId.
 
-- Automatic polling stops cleanly as soon as the run reaches a terminal status (milp_completed or failed).
+- Automatic polling stops cleanly as soon as the run reaches a terminal status (completed, completed_with_ai_error or failed); polling intentionally continues through milp_completed while AI analysis may still be pending.
 
 ## User Story 4
 
@@ -40,13 +42,15 @@ Acceptance Criteria:
 
 ## User Story 5
 
-- As a **system administrator**, I want to manage water source records, check system health/diagnostics when a run fails, and enforce role-based access (Admin, Analyst, Viewer), do that only authorised staff can modify reference data
+- As a **system administrator**, I want to manage water source records, check system health/diagnostics when a run fails, and enforce role-based access (Admin, Analyst, Viewer), so that only authorised staff can modify reference data
 
 Acceptance Criteria:
 
 - Authorised admins are allowed to update source availability and capacity while keeping /sources read-only for general viewers.
 
-**The following is a prototype of the front end using the above user stories. From running the frontend locally, all of these functionalities exist.**
+- **Status: Planned / backlog.** The backend defines Admin, Analyst and Viewer roles, but the frontend does not yet have login, role-based access or viewer read-only enforcement for /sources.
+
+**The following is a prototype of the front end using the above user stories. User Stories 1 to 3 reflect the current frontend and are functional, User Story 4 is partly implemented, and role-based enforcement in User Story 5 is planned..**
 
 ![Prototype wireframe for User Story 1: Water Source Profiles page with a filterable and sortable table](images/prototype-1.png)
 
