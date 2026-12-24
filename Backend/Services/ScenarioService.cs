@@ -3,6 +3,7 @@ using AquaBlend.Data;
 using AquaBlend.DTOs.Common;
 using AquaBlend.DTOs.Scenarios;
 using AquaBlend.Entities;
+using AquaBlend.Exceptions;
 using Microsoft.EntityFrameworkCore;
 
 namespace AquaBlend.Services
@@ -131,6 +132,28 @@ namespace AquaBlend.Services
         {
             var scenario = await _context.Scenarios.FirstOrDefaultAsync(s => s.ExternalId == scenarioId);
             if (scenario is null) return false;
+
+            // Every table below references the scenario with DeleteBehavior.Restrict, so the
+            // database would reject this delete with a generic 500. Check first and return a
+            // clear 409 instead, keeping the history:
+            //   - Runs and legacy OptimisationResults;
+            //   - milp_model_input (always created together with a run, checked anyway);
+            //   - milp_model_output and milp_ai_output, written by the MILP worker, whose run
+            //     link is optional, so the run count alone would not catch them.
+            var runCount = await _context.Runs.CountAsync(r => r.ScenarioId == scenario.Id);
+            var resultCount = await _context.OptimisationResults.CountAsync(r => r.ScenarioId == scenario.Id);
+            var solverRecordCount =
+                await _context.MilpModelInputs.CountAsync(m => m.ScenarioId == scenario.Id)
+                + await _context.MilpModelOutputs.CountAsync(m => m.ScenarioDbId == scenario.Id)
+                + await _context.MilpAiOutputs.CountAsync(m => m.ScenarioId == scenario.Id);
+            if (runCount > 0 || resultCount > 0 || solverRecordCount > 0)
+            {
+                throw new ConflictApiException(
+                    "SCENARIO_HAS_RUNS",
+                    $"Scenario '{scenarioId}' can't be deleted because it has saved run history " +
+                    $"({runCount + resultCount} run(s), {solverRecordCount} solver record(s)). " +
+                    "Deleting it would remove that history.");
+            }
 
             _context.Scenarios.Remove(scenario);
             await _context.SaveChangesAsync();

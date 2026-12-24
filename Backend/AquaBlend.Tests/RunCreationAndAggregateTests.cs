@@ -182,26 +182,42 @@ public class RunCreationAndAggregateTests : IDisposable
     public async Task CreateRunAsync_CanonicalScenarioIdMismatch_Returns422()
     {
         var scenarioId = await CreateReadyScenarioAsync("Test6 Scenario");
+        string originalJson;
 
         using (var db = NewDbContext())
         {
             var scenario = await db.Scenarios.FirstAsync(s => s.ExternalId == scenarioId);
+            originalJson = scenario.FormStateJson;
             var node = JsonNode.Parse(scenario.FormStateJson)!.AsObject();
             node["scenario_id"] = "SCN-DOES-NOT-MATCH";
             scenario.FormStateJson = node.ToJsonString();
             await db.SaveChangesAsync();
         }
 
-        var response = await _client.PostAsJsonAsync(
-            $"/api/scenarios/{scenarioId}/runs", new CreateRunRequestDto());
+        try
+        {
+            var response = await _client.PostAsJsonAsync(
+                $"/api/scenarios/{scenarioId}/runs", new CreateRunRequestDto());
 
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
-        var body = await response.Content.ReadAsStringAsync();
-        Assert.Contains("does not match", body);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.Contains("does not match", body);
 
-        using var verifyDb = NewDbContext();
-        var scenarioRow = await verifyDb.Scenarios.FirstAsync(s => s.ExternalId == scenarioId);
-        Assert.False(await verifyDb.Runs.AnyAsync(r => r.ScenarioId == scenarioRow.Id));
+            using var verifyDb = NewDbContext();
+            var scenarioRow = await verifyDb.Scenarios.FirstAsync(s => s.ExternalId == scenarioId);
+            Assert.False(await verifyDb.Runs.AnyAsync(r => r.ScenarioId == scenarioRow.Id));
+        }
+        finally
+        {
+            // Restore the original JSON so the deliberately corrupted scenario never outlives
+            // this test. Since #91 each test class has its own in-memory database, so this is
+            // hardening rather than a requirement: it keeps the seed data clean for the other
+            // tests that share this class's database.
+            using var restoreDb = NewDbContext();
+            var scenario = await restoreDb.Scenarios.FirstAsync(s => s.ExternalId == scenarioId);
+            scenario.FormStateJson = originalJson;
+            await restoreDb.SaveChangesAsync();
+        }
     }
 
     // Test 7 — aggregate endpoint for a queued run: input present, outputs absent.
