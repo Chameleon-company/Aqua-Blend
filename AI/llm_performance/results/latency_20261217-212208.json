@@ -1,0 +1,428 @@
+{
+  "run_type": "AquaBlend LLM short-answer latency",
+  "created_at": "2026-12-17T10:19:58+00:00",
+  "prompt_version": "aquablend-short-answer-v0.1",
+  "question": "In one sentence, what is the result of this run?",
+  "settings": {
+    "base_url": "http://localhost:11434",
+    "model": "qwen3:4b-instruct-2507-q4_K_M",
+    "options": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "seed": 0,
+      "num_ctx": 8192,
+      "num_predict": 128
+    },
+    "keep_alive": "5m",
+    "timeout_seconds": 600
+  },
+  "model_info": {
+    "ollama_version": "0.40.21",
+    "model": "qwen3:4b-instruct-2507-q4_K_M",
+    "digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+    "size_bytes": 2497293803,
+    "modified_at": "2026-12-06T19:41:44.576651348+11:00",
+    "family": "qwen3",
+    "parameter_size": "4.0B",
+    "quantization_level": "Q4_K_M",
+    "format": "gguf",
+    "license_first_line": [
+      "Apache License"
+    ]
+  },
+  "machine": {
+    "os": "macOS-15.7-x86_64-i386-64bit",
+    "machine": "x86_64",
+    "python": "3.12.2",
+    "cpu": "Intel(R) Core(TM) i7-8557U CPU @ 1.70GHz",
+    "memory_bytes": "8589934592"
+  },
+  "cases": [
+    {
+      "input": "feasible.json",
+      "mode": "VALID",
+      "calls": [
+        {
+          "call": 1,
+          "start": "cold",
+          "timings": {
+            "wall_clock_ms": 56740.0,
+            "total_ms": 56725.4,
+            "load_ms": 10204.5,
+            "prompt_tokens": 1410,
+            "prompt_eval_ms": 38536.1,
+            "output_tokens": 45,
+            "generation_ms": 7946.8,
+            "output_tokens_per_second": 5.7,
+            "done_reason": "stop"
+          },
+          "answer": "The optimal solution delivers 1200.0 ML/day to zone_1 at a total cost of 533000.0 with three sources and one active plant.",
+          "valid": true,
+          "errors": []
+        },
+        {
+          "call": 2,
+          "start": "warm",
+          "timings": {
+            "wall_clock_ms": 7548.5,
+            "total_ms": 7545.9,
+            "load_ms": 3.1,
+            "prompt_tokens": 1410,
+            "prompt_eval_ms": 166.1,
+            "output_tokens": 46,
+            "generation_ms": 7365.9,
+            "output_tokens_per_second": 6.2,
+            "done_reason": "stop"
+          },
+          "answer": "The optimal solution delivers 1200.0 ML/day to zone_1 at a total cost of 533000.0 with all sources and flows operating within constraints.",
+          "valid": true,
+          "errors": []
+        },
+        {
+          "call": 3,
+          "start": "warm",
+          "timings": {
+            "wall_clock_ms": 7573.6,
+            "total_ms": 7571.9,
+            "load_ms": 0.8,
+            "prompt_tokens": 1410,
+            "prompt_eval_ms": 166.4,
+            "output_tokens": 46,
+            "generation_ms": 7396.0,
+            "output_tokens_per_second": 6.2,
+            "done_reason": "stop"
+          },
+          "answer": "The optimal solution delivers 1200.0 ML/day to zone_1 at a total cost of 533000.0 with all sources and flows operating within constraints.",
+          "valid": true,
+          "errors": []
+        },
+        {
+          "call": 4,
+          "start": "warm",
+          "timings": {
+            "wall_clock_ms": 9302.6,
+            "total_ms": 9300.3,
+            "load_ms": 2.9,
+            "prompt_tokens": 1410,
+            "prompt_eval_ms": 224.4,
+            "output_tokens": 46,
+            "generation_ms": 9060.3,
+            "output_tokens_per_second": 5.1,
+            "done_reason": "stop"
+          },
+          "answer": "The optimal solution delivers 1200.0 ML/day to zone_1 at a total cost of 533000.0 with all sources and flows operating within constraints.",
+          "valid": true,
+          "errors": []
+        },
+        {
+          "call": 5,
+          "start": "warm",
+          "timings": {
+            "wall_clock_ms": 8330.6,
+            "total_ms": 8326.3,
+            "load_ms": 2.2,
+            "prompt_tokens": 1410,
+            "prompt_eval_ms": 184.0,
+            "output_tokens": 46,
+            "generation_ms": 8127.6,
+            "output_tokens_per_second": 5.7,
+            "done_reason": "stop"
+          },
+          "answer": "The optimal solution delivers 1200.0 ML/day to zone_1 at a total cost of 533000.0 with all sources and flows operating within constraints.",
+          "valid": true,
+          "errors": []
+        },
+        {
+          "call": 6,
+          "start": "warm",
+          "timings": {
+            "wall_clock_ms": 8328.6,
+            "total_ms": 8326.3,
+            "load_ms": 0.9,
+            "prompt_tokens": 1410,
+            "prompt_eval_ms": 180.3,
+            "output_tokens": 46,
+            "generation_ms": 8136.7,
+            "output_tokens_per_second": 5.7,
+            "done_reason": "stop"
+          },
+          "answer": "The optimal solution delivers 1200.0 ML/day to zone_1 at a total cost of 533000.0 with all sources and flows operating within constraints.",
+          "valid": true,
+          "errors": []
+        }
+      ],
+      "summary": {
+        "cold": {
+          "calls": 1,
+          "wall_clock_ms": {
+            "median": 56740.0,
+            "min": 56740.0,
+            "max": 56740.0
+          },
+          "load_ms": {
+            "median": 10204.5,
+            "min": 10204.5,
+            "max": 10204.5
+          },
+          "prompt_tokens": {
+            "median": 1410,
+            "min": 1410,
+            "max": 1410
+          },
+          "prompt_eval_ms": {
+            "median": 38536.1,
+            "min": 38536.1,
+            "max": 38536.1
+          },
+          "output_tokens": {
+            "median": 45,
+            "min": 45,
+            "max": 45
+          },
+          "generation_ms": {
+            "median": 7946.8,
+            "min": 7946.8,
+            "max": 7946.8
+          },
+          "output_tokens_per_second": {
+            "median": 5.7,
+            "min": 5.7,
+            "max": 5.7
+          }
+        },
+        "warm": {
+          "calls": 5,
+          "wall_clock_ms": {
+            "median": 8328.6,
+            "min": 7548.5,
+            "max": 9302.6
+          },
+          "load_ms": {
+            "median": 2.2,
+            "min": 0.8,
+            "max": 3.1
+          },
+          "prompt_tokens": {
+            "median": 1410,
+            "min": 1410,
+            "max": 1410
+          },
+          "prompt_eval_ms": {
+            "median": 180.3,
+            "min": 166.1,
+            "max": 224.4
+          },
+          "output_tokens": {
+            "median": 46,
+            "min": 46,
+            "max": 46
+          },
+          "generation_ms": {
+            "median": 8127.6,
+            "min": 7365.9,
+            "max": 9060.3
+          },
+          "output_tokens_per_second": {
+            "median": 5.7,
+            "min": 5.1,
+            "max": 6.2
+          }
+        }
+      }
+    },
+    {
+      "input": "infeasible.json",
+      "mode": "NO_SOLUTION",
+      "calls": [
+        {
+          "call": 1,
+          "start": "cold",
+          "timings": {
+            "wall_clock_ms": 23716.8,
+            "total_ms": 23711.1,
+            "load_ms": 10113.3,
+            "prompt_tokens": 318,
+            "prompt_eval_ms": 12153.6,
+            "output_tokens": 11,
+            "generation_ms": 1428.7,
+            "output_tokens_per_second": 7.7,
+            "done_reason": "stop"
+          },
+          "answer": "no valid solution was found",
+          "valid": true,
+          "errors": []
+        },
+        {
+          "call": 2,
+          "start": "warm",
+          "timings": {
+            "wall_clock_ms": 1638.6,
+            "total_ms": 1635.0,
+            "load_ms": 1.1,
+            "prompt_tokens": 318,
+            "prompt_eval_ms": 167.4,
+            "output_tokens": 11,
+            "generation_ms": 1460.3,
+            "output_tokens_per_second": 7.5,
+            "done_reason": "stop"
+          },
+          "answer": "no valid solution was found",
+          "valid": true,
+          "errors": []
+        },
+        {
+          "call": 3,
+          "start": "warm",
+          "timings": {
+            "wall_clock_ms": 1558.1,
+            "total_ms": 1555.3,
+            "load_ms": 0.8,
+            "prompt_tokens": 318,
+            "prompt_eval_ms": 144.6,
+            "output_tokens": 11,
+            "generation_ms": 1404.3,
+            "output_tokens_per_second": 7.8,
+            "done_reason": "stop"
+          },
+          "answer": "no valid solution was found",
+          "valid": true,
+          "errors": []
+        },
+        {
+          "call": 4,
+          "start": "warm",
+          "timings": {
+            "wall_clock_ms": 1545.0,
+            "total_ms": 1543.1,
+            "load_ms": 0.8,
+            "prompt_tokens": 318,
+            "prompt_eval_ms": 140.2,
+            "output_tokens": 11,
+            "generation_ms": 1396.4,
+            "output_tokens_per_second": 7.9,
+            "done_reason": "stop"
+          },
+          "answer": "no valid solution was found",
+          "valid": true,
+          "errors": []
+        },
+        {
+          "call": 5,
+          "start": "warm",
+          "timings": {
+            "wall_clock_ms": 1575.2,
+            "total_ms": 1573.8,
+            "load_ms": 4.4,
+            "prompt_tokens": 318,
+            "prompt_eval_ms": 141.3,
+            "output_tokens": 11,
+            "generation_ms": 1422.6,
+            "output_tokens_per_second": 7.7,
+            "done_reason": "stop"
+          },
+          "answer": "no valid solution was found",
+          "valid": true,
+          "errors": []
+        },
+        {
+          "call": 6,
+          "start": "warm",
+          "timings": {
+            "wall_clock_ms": 1552.6,
+            "total_ms": 1551.2,
+            "load_ms": 0.9,
+            "prompt_tokens": 318,
+            "prompt_eval_ms": 140.6,
+            "output_tokens": 11,
+            "generation_ms": 1404.2,
+            "output_tokens_per_second": 7.8,
+            "done_reason": "stop"
+          },
+          "answer": "no valid solution was found",
+          "valid": true,
+          "errors": []
+        }
+      ],
+      "summary": {
+        "cold": {
+          "calls": 1,
+          "wall_clock_ms": {
+            "median": 23716.8,
+            "min": 23716.8,
+            "max": 23716.8
+          },
+          "load_ms": {
+            "median": 10113.3,
+            "min": 10113.3,
+            "max": 10113.3
+          },
+          "prompt_tokens": {
+            "median": 318,
+            "min": 318,
+            "max": 318
+          },
+          "prompt_eval_ms": {
+            "median": 12153.6,
+            "min": 12153.6,
+            "max": 12153.6
+          },
+          "output_tokens": {
+            "median": 11,
+            "min": 11,
+            "max": 11
+          },
+          "generation_ms": {
+            "median": 1428.7,
+            "min": 1428.7,
+            "max": 1428.7
+          },
+          "output_tokens_per_second": {
+            "median": 7.7,
+            "min": 7.7,
+            "max": 7.7
+          }
+        },
+        "warm": {
+          "calls": 5,
+          "wall_clock_ms": {
+            "median": 1558.1,
+            "min": 1545.0,
+            "max": 1638.6
+          },
+          "load_ms": {
+            "median": 0.9,
+            "min": 0.8,
+            "max": 4.4
+          },
+          "prompt_tokens": {
+            "median": 318,
+            "min": 318,
+            "max": 318
+          },
+          "prompt_eval_ms": {
+            "median": 141.3,
+            "min": 140.2,
+            "max": 167.4
+          },
+          "output_tokens": {
+            "median": 11,
+            "min": 11,
+            "max": 11
+          },
+          "generation_ms": {
+            "median": 1404.3,
+            "min": 1396.4,
+            "max": 1460.3
+          },
+          "output_tokens_per_second": {
+            "median": 7.8,
+            "min": 7.5,
+            "max": 7.9
+          }
+        }
+      }
+    }
+  ]
+}
