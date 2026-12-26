@@ -227,7 +227,7 @@ describe("RunPage (aggregate contract)", () => {
     );
     render(<RunPage />);
 
-    await waitFor(() => expect(screen.getByText("No input snapshot available")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Historical configuration unavailable")).toBeInTheDocument());
     expect(screen.getByText("Legacy result")).toBeInTheDocument();
   });
 
