@@ -52,7 +52,6 @@ one treatment plant and one demand zone, fed by several candidate sources.
 With only one plant and one zone, there is no routing choice to make:
 every active source sends its full withdrawal to the plant, and the plant sends its entire outflow to the demand zone.
 As a result, the routing variables are determined by the source withdrawals, leaving the model to determine which sources to activate, how much to draw from each, and any required treatment decisions.
-Section~\ref{sec:toy} derives this toy case as a special case of the general network formulation, so the same formulation can later be extended to multiple plants and zones without being rebuilt from scratch.
 
 \section{Notation}
 
@@ -943,59 +942,6 @@ The chemical dosing formulation uses the following simplifying assumptions:
     \item Chemical interactions, reaction kinetics, decay, and other nonlinear dose response behaviour are not modelled except where explicitly represented through the carbonate equilibrium relationship between alkalinity, DIC, and pH.
 \end{enumerate}
 
-
-\section{Application to the toy model}\label{sec:toy}
-
-The toy model is not a different problem but the special case of the network formulation with three sources, a single treatment plant and a single demand zone.
-With one plant and one zone there is no routing choice:
-the flow variables are fixed by conservation, while the source decisions and any applicable removal and chemical dosing decisions remain free.
-
-Every equation of the toy model follows from the general formulation by the substitutions below.
-Nothing is restated here.
-
-\begin{center}
-    \begin{tabular}{@{}ll@{}}
-        \toprule
-        \textbf{Substitution}                        & \textbf{Consequence}                                             \\
-        \midrule
-        $\mathcal{T}=\{t\}$, $\mathcal{Z}=\{z\}$     & one plant, one zone                                              \\
-        $\beta_t=1$                                  & the plant is always active, so $F_t$ is a constant and drops out \\
-        $b_{st}=a_s$                                 & by source flow conservation                                      \\
-        $c_{tz}=\sum_s a_s$                          & by plant flow conservation                                       \\
-        $\mathcal{R}_{tp}$ and $\mathcal{K}_t$ fixed & the plant inherits its removal and chemical dosing configuration \\
-        \bottomrule
-    \end{tabular}
-\end{center}
-
-The routing variables are therefore determined by the source withdrawals, but treatment decisions are still inherited from the general model.
-Where applicable, these include process activation $\sigma_{tr}$, removal loads $e_{trp}$, chemical activation $\kappa_{tc}$, and chemical mass $m_{tc}$.
-
-\begin{center}
-    \begin{tikzpicture}[
-            nd/.style={circle, draw, minimum size=8mm, inner sep=1pt},
-            every edge/.style={draw, -latex, thick},
-            lbl/.style={fill=white, inner sep=1.5pt, font=\small},
-            thick
-        ]
-        \node[nd] (s1) at (0,3) {$s_1$};
-        \node[nd] (s2) at (3,3) {$s_2$};
-        \node[nd] (s3) at (6,3) {$s_3$};
-        \node[nd] (t) at (3,1) {$t$};
-        \node[nd] (z) at (3,-1) {$z$};
-        \draw (s1) edge node[lbl] {$a_1$} (t);
-        \draw (s2) edge node[lbl] {$a_2$} (t);
-        \draw (s3) edge node[lbl] {$a_3$} (t);
-        \draw (t) edge node[lbl, right=1pt] {$\textstyle\sum_s a_s$} (z);
-    \end{tikzpicture}
-    \captionof{figure}{Toy model.
-        Three sources draw $a_1,a_2,a_3$ into the single plant $t$, which delivers their total water volume to the single zone $z$.}
-\end{center}
-
-Removal and chemical dosing change quality loads but, under the current assumptions, do not change the water volume flow balance.
-The outgoing water volume is therefore $\sum_s a_s$, not a quality load quantity such as the final treated load $\ell^{n_{tp}+1}_{tp}$.
-
-\noindent Since this is just the network model with routing fixed, scaling up requires only freeing the routing variables and adding more sources, plants and zones.
-The same treatment and chemical dosing formulation is inherited without reformulation.
 
 \clearpage
 \bibliographystyle{plainurl}
