@@ -13,6 +13,7 @@ import {
   Droplets,
   Waypoints,
   Info,
+  GitCompareArrows,
 } from "lucide-react";
 
 const PRIMARY_LINKS = [
@@ -68,7 +69,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const runMatch = pathname?.match(/^\/runs\/([^/]+)/);
   const runId = runMatch?.[1];
-  const inRunContext = Boolean(runId) && runId !== "new";
+  const inRunContext = Boolean(runId) && runId !== "new" && runId !== "compare";
 
   return (
     <div className="flex h-full flex-col">
@@ -86,6 +87,16 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               <NavLink {...link} active={isActive(pathname, link.href)} onNavigate={onNavigate} />
             </li>
           ))}
+          <li>
+            <NavLink
+              href="/runs/compare"
+              label="Compare Runs"
+              icon={GitCompareArrows}
+              active={pathname === "/runs/compare"}
+              onNavigate={onNavigate}
+              indent
+            />
+          </li>
         </ul>
 
         {inRunContext ? (
