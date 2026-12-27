@@ -1,0 +1,5 @@
+# Airflow provider and ETL cleaning/notebook dependencies; Supabase upsert deferred.
+apache-airflow-providers-papermill==3.13.2
+pandas==3.0.5
+python-dotenv==1.2.2
+requests==2.34.2
