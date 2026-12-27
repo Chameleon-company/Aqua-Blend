@@ -14,11 +14,11 @@ The shared decision variables are:
 ``beta[t]``
     Binary treatment-plant activation decision.
 
-``gamma[s, t]`` and ``b[s, t]``
-    Binary link activation and continuous flow from source ``s`` to plant ``t``.
+``b[s, t]``
+    Continuous flow from source ``s`` to plant ``t``.
 
-``delta[t, z]`` and ``c[t, z]``
-    Binary link activation and continuous flow from plant ``t`` to zone ``z``.
+``c[t, z]``
+    Continuous flow from plant ``t`` to zone ``z``.
 
 ``sigma[t, r]``
     Binary activation of removal process r at plant t.
@@ -87,9 +87,7 @@ def define_variables(m: pyo.ConcreteModel) -> None:
     m.alpha = pyo.Var(m.S, domain=pyo.Binary)
     m.a = pyo.Var(m.S, domain=pyo.NonNegativeReals)
     m.beta = pyo.Var(m.T, domain=pyo.Binary)
-    m.gamma = pyo.Var(m.ST, domain=pyo.Binary)
     m.b = pyo.Var(m.ST, domain=pyo.NonNegativeReals)
-    m.delta = pyo.Var(m.TZ, domain=pyo.Binary)
     m.c = pyo.Var(m.TZ, domain=pyo.NonNegativeReals)
 
     # Whether removal process r is active at plant t
@@ -282,62 +280,48 @@ def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
     )
 
     # Link flow cannot exceed capacity and requires link activation
+    # Transfer-link flows cannot exceed their configured capacities.
     def source_plant_link_capacity_rule(
-        model: pyo.ConcreteModel,
-        source_id: str,
-        plant_id: str,
-    ):
+    model: pyo.ConcreteModel,
+    source_id: str,
+    plant_id: str,
+):
         return (
-            model.b[source_id, plant_id]
-            <= p.source_plant_link_capacity[source_id, plant_id]
-            * model.gamma[source_id, plant_id]
+        model.b[source_id, plant_id]
+        <= min(
+            p.source_plant_link_capacity[source_id, plant_id],
+            p.source_max_withdrawal[source_id],
+            p.plant_max_throughput[plant_id],
         )
+        * model.alpha[source_id]
+    )
+
+
+    def plant_zone_link_capacity_rule(
+    model: pyo.ConcreteModel,
+    plant_id: str,
+    zone_id: str,
+):
+        return (
+        model.c[plant_id, zone_id]
+        <= min(
+            p.plant_zone_link_capacity[plant_id, zone_id],
+            p.plant_max_throughput[plant_id],
+        )
+        * model.beta[plant_id]
+    )
 
     m.source_plant_link_capacity = pyo.Constraint(
         m.ST,
         rule=source_plant_link_capacity_rule,
     )
 
-    def plant_zone_link_capacity_rule(
-        model: pyo.ConcreteModel,
-        plant_id: str,
-        zone_id: str,
-    ):
-        return (
-            model.c[plant_id, zone_id]
-            <= p.plant_zone_link_capacity[plant_id, zone_id]
-            * model.delta[plant_id, zone_id]
-        )
-
     m.plant_zone_link_capacity = pyo.Constraint(
         m.TZ,
         rule=plant_zone_link_capacity_rule,
     )
-
     # An active link requires its upstream source or plant to be active
-    def source_link_activation_rule(
-        model: pyo.ConcreteModel,
-        source_id: str,
-        plant_id: str,
-    ):
-        return model.gamma[source_id, plant_id] <= model.alpha[source_id]
 
-    m.source_link_activation = pyo.Constraint(
-        m.ST,
-        rule=source_link_activation_rule,
-    )
-
-    def plant_link_activation_rule(
-        model: pyo.ConcreteModel,
-        plant_id: str,
-        zone_id: str,
-    ):
-        return model.delta[plant_id, zone_id] <= model.beta[plant_id]
-
-    m.plant_link_activation = pyo.Constraint(
-        m.TZ,
-        rule=plant_link_activation_rule,
-    )
 
     # The incoming blend must be within plant-specific inlet limits (eq. 10)
     # Plants with no incoming arcs have no inlet blend to check
@@ -474,9 +458,8 @@ def set_objective(m: pyo.ConcreteModel, p: ModelParameters) -> None:
     -----
     Source unit cost is charged on total source withdrawal ``a``. Treatment
     cost is charged on plant inflow ``b``. Fixed activation costs are charged
-    through ``alpha`` and ``beta``. The link-activation variables ``gamma`` and
-    ``delta`` have no direct objective term because the current parameter
-    contract contains no link fixed costs.
+    through ``alpha`` and ``beta``. Link-activation variables are not included
+    in the approved formulation.
     """
     source_withdrawal_cost = pyo.quicksum(
         p.source_unit_cost[source_id] * m.a[source_id] for source_id in m.S
