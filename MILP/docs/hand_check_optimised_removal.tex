@@ -48,7 +48,7 @@ Assumption \S6.8 #1: #2\par\endgroup}
 
 \section{Problem and inputs}
 \subsection*{Problem}
-This hand-worked example optimises sequential treatment of turbidity and
+This hand-worked example optimises sequential treatment of turbidity and a
 synthetic parameter with one source, one plant and one zone. A small MILP chooses
 process operating flags and reduction amounts to meet the stated outlet
 test limits at minimum removal cost. Bold notes identify applications
@@ -59,7 +59,7 @@ A single source \(s\) supplies one treatment plant \(t\), which serves
 one demand zone \(z\). The source-to-plant flow is fixed at
 \(b_{st}=10\,\flowunit\), and zone demand is
 \(D_z=10\,\flowunit\). Set \(X=\mathrm{turbidity}\) and
-\(Y=\mathrm{synthetic parameter}\). The source quality values are
+\(Y=\text{synthetic parameter}\). The source quality values are
 \[
 Q_{sX}=8.8\,\turbunit,\qquad Q_{sY}=9\,\alkunit.
 \]
@@ -130,9 +130,7 @@ Source withdrawal and plant throughput bounds are both 0-12 ML/day,
 and both arc capacities are 12 ML/day. No chemical dosing is available
 in this example: $\mathcal{K}_t=\emptyset$.
 All values, costs and quality limits are synthetic test inputs,
-not validated plant data or regulatory limits. The illustrative zero
-synthetic parameter lower bound and a positive-lower-bound extension are
-discussed later.
+not validated plant data or regulatory limits. The synthetic parameter has an illustrative zero lower bound.
 
 \section{Quality parameters and units}
 \subsection*{Turbidity: an optical quality reading}
@@ -168,7 +166,7 @@ limits are synthetic and do not represent validated
 water treatment processes.
 
 Alkalinity remains a separate water quality parameter
-and is not modelled as a removal process in this example.
+and is not assigned to removal processes in this example.
 
 \subsection*{A unit map for reading the calculations}
 \begin{center}
@@ -187,7 +185,7 @@ Plant flow&10 ML/day&The same 10 ML/day\\
 \end{tabularx}
 \end{center}
 Only monetary costs are added across parameters in the objective.
-A turbidity-proxy load and an synthetic parameter load are not
+A turbidity-proxy load and a synthetic parameter load are not
 added together as a physical mass.
 
 \section{Model and interpretation}
@@ -228,10 +226,10 @@ while \(y_1\) and \(y_3\) represent synthetic parameter reductions
 in kg/day.
 
 There is no \(y_2\) variable because \(R_2\) does not
-reduce synthetic parameter in this example. These subscripts
+remove the synthetic constituent in this example. These subscripts
 identify physical processes: \(y_3\) belongs to
 physical process \(R_3\), which is the second relevant
-removal stage for synthetic parameter.
+removal stage for the synthetic parameter.
 
 The three operating flags and five reduction amounts
 are optimisation decisions:
@@ -789,7 +787,7 @@ five removal amounts for this numerical instance.
 The hand solution gives the optimal removal amounts. Apply
 Equation~(13) to obtain the remaining load at each relevant stage,
 then use the reporting identities defined above to divide by the
-unchanged flow \(V=10\,\flowunit\). For synthetic parameter, the numerical
+unchanged flow \(V=10\,\flowunit\). For the synthetic parameter, the numerical
 ratio in kg/ML equals that in
 mg/L, by the unit conversion already shown.
 
