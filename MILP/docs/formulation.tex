@@ -91,7 +91,7 @@ A subscript is an index; an overbar/underbar is an upper/lower bound.
     $\mathcal{K}_t$     & subset of treatment chemicals and additives available for dosing at plant $t$, with $\mathcal{K}_t \subseteq \mathcal{K}$   \\
 \end{tabularx}
 $n_{tp} = |\mathcal{R}_{tp}|$ is written with the index because plants differ in how many processes they run, and how many processes in a plant act on a parameter.
-For example, a plant with three processes removing alkalinity has $n_{t, \mathrm{alk}} = 3$, while one with a single removal process diminishing turbidity alone has $n_{t, \mathrm{turb}} = 1$.
+For example, a plant with three processes removing turbidity has $n_{t,\mathrm{turb}}=3$.
 
 The plant-specific set $\mathcal{K}_t$ represents chemical availability at plant $t$.
 Unlike the parameter-specific ordered removal sequence $\mathcal{R}_{tp}$, $\mathcal{K}_t$ is an unordered subset containing only the chemicals and additives that can be dosed at plant $t$.
@@ -614,7 +614,7 @@ It represents the buffering capacity of water and is relevant to pH stability, c
 
 For alkalinity, the quality parameter is represented by setting $p=\mathrm{alk}$.
 Thus, $Q_{s,\mathrm{alk}}$ denotes the source alkalinity.
-The model can represent both reductions in alkalinity through removal processes and increases in alkalinity through supported chemical additions.
+In the current formulation, alkalinity is not assigned to removal processes. Therefore, $\mathcal{R}_{t,\mathrm{alk}}=\emptyset$ and $n_{t,\mathrm{alk}}=0$. Alkalinity remains a water quality parameter, and supported chemical additions may be represented using justified alkalinity-equivalent contributions.
 
 The final treated alkalinity load at plant $t$ is
 \begin{equation}\label{eq:alkalinity_post_treatment}

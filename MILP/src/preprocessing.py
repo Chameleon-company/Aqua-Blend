@@ -736,6 +736,15 @@ def _build_removal_parameters(
 
     for t in plant_ids:
         processes = plants[t].removal_processes
+
+        # Alkalinity is not a removable parameter in the current model.
+        for process in processes:
+            if "alkalinity" in process.acts_on:
+                raise PreprocessingError(
+                    f"Plant '{t}', process '{process.process_id}': "
+                    "alkalinity removal is not supported."
+                )
+
         # R_t: processes installed at plant t, in flow order
         by_plant[t] = tuple(r.process_id for r in processes)
         for r in processes:

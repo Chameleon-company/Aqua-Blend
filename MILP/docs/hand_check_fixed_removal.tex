@@ -25,9 +25,9 @@
 
 \newcommand{\flowunit}{\mathrm{ML/day}}
 \newcommand{\tloadunit}{\mathrm{NTU}\!\cdot\!\mathrm{ML/day}}
-\newcommand{\aloadunit}{\mathrm{kg}_{\mathrm{eq}}/\mathrm{day}}
+\newcommand{\aloadunit}{\mathrm{kg}/\mathrm{day}}
 \newcommand{\turbunit}{\mathrm{NTU}}
-\newcommand{\alkunit}{\mathrm{mg/L\ as\ CaCO_3}}
+\newcommand{\alkunit}{\mathrm{mg/L}}
 \newcommand{\assump}[2]{%
 \par\begingroup\bfseries\boldmath
 Assumption \S6.8 #1: #2\par\endgroup}
@@ -59,14 +59,18 @@ Q_{sX}=8.8\,\turbunit,\qquad Q_{sY}=9\,\alkunit.
 \]
 The proposed treated outflow is \(c_{tz}=10\,\flowunit\) to outlet \(z\).
 Inside the plant, water passes through the physical sequence
-\(R_1\to R_2\to R_3\). Here \(X\) denotes turbidity, measured in NTU, and \(Y\) denotes
-alkalinity, measured in mg/L as CaCO\(_3\).
-Multiplying turbidity by flow defines a model quality-load proxy in
-NTU\(\cdot\)ML/day; it is not a sediment mass in kg/day.
-Alkalinity load is reported in kg CaCO\(_3\)-equivalent/day, abbreviated
-kg\(_{\mathrm{eq}}\)/day. This equivalent load expresses acid-neutralising
-capacity. The removal fractions and limits below are synthetic inputs
-for these modelled quantities.
+\(R_1\to R_2\to R_3\).
+Here \(X\) denotes turbidity, measured in NTU, and
+\(Y\) denotes a synthetic removable constituent,
+measured in mg/L.
+
+Multiplying turbidity by flow defines a model
+quality-load proxy in NTU\(\cdot\)ML/day.
+The synthetic constituent load is measured in kg/day.
+
+The synthetic parameter is used only to verify
+sequential removal calculations and does not
+represent an actual treatment process.
 
 \begin{center}
 \begin{tikzpicture}[
@@ -101,7 +105,7 @@ The maximum removal fractions \(H_{trp}\) and the proposed removals
 \toprule
 \textbf{Process} & \(H_{trX}\) &
 \shortstack{\(e_{trX}\)\\NTU\(\cdot\)ML/day}
-& \(H_{trY}\) & \shortstack{\(e_{trY}\)\\kg\(_{\mathrm{eq}}\)/day}\\
+& \(H_{trY}\) & \shortstack{\(e_{trY}\)\\kg/day}\\
 \midrule
 \(R_1\) & 0.25 & 18 & 0.20 & 10\\
 \(R_2\) & 0.50 & 30 & 0 & -\\
@@ -120,8 +124,8 @@ stage in our example.
 \toprule
 \textbf{Quality range} & \(X\) & \(Y\)\\
 \midrule
-Accepted plant inlet & 0-10 NTU & 0-12 mg/L as CaCO\(_3\)\\
-Required plant outlet & 0-3 NTU & 0-7 mg/L as CaCO\(_3\)\\
+Accepted plant inlet & 0-10 NTU & 0-12 mg/L\\
+Required plant outlet & 0-3 NTU & 0-7 mg/L\\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -140,7 +144,7 @@ Let \(V=\sum_{s\in\mathcal S}b_{st}\) denote actual plant throughput.
 Let \(\ell^i_{tp}\) be the remaining load after relevant stage \(i\)
 for parameter \(p\). The removed load is \(e_{trp}\).
 The load unit depends on \(p\): NTU\(\cdot\)ML/day for \(X\) and
-kg\(_{\mathrm{eq}}\)/day for \(Y\). An overbar/underbar indicates an
+kg/day for \(Y\). An overbar/underbar indicates an
 upper/lower bound.
 
 \textbf{Notes on notation and equation numbering.} Notation in our example follows Section~2 (Tables~1-3) of the formulation
@@ -232,9 +236,9 @@ The two unit relationships are
 \[
 1\,\alkunit\times1\,\flowunit=1\,\aloadunit.
 \]
-For alkalinity, \(1\,\mathrm{ML}=10^6\,\mathrm{L}\) and
+For the synthetic parameter, \(1\,\mathrm{ML}=10^6\,\mathrm{L}\) and
 \(1\,\mathrm{kg}=10^6\,\mathrm{mg}\), so the numerical product
-of mg/L as CaCO\(_3\) and ML/day equals kg CaCO\(_3\)-equivalent/day.
+of mg/L and ML/day equals kg/day.
 
 \assump{(v)}{Both parameter loads belong to the same complete
 \(10\,\flowunit\) stream that enters the treatment sequence.}
@@ -545,8 +549,8 @@ C^{\mathrm{out}}_{tY}
 \shortstack{\(V\)\\ML/day} &
 \shortstack{\(L_X\)\\NTU\(\cdot\)ML/day} &
 \shortstack{\(C_X\)\\NTU} &
-\shortstack{\(L_Y\)\\kg\(_{\mathrm{eq}}\)/day} &
-\shortstack{\(C_Y\)\\mg/L as CaCO\(_3\)}\\
+\shortstack{\(L_Y\)\\kg/day} &
+\shortstack{\(C_Y\)\\mg/L}\\
 \midrule
 Source / plant inlet & 10 & 88 & 8.8 & 90 & 9\\
 After \(R_1\) & 10 & 70 & 7 & 80 & 8\\
