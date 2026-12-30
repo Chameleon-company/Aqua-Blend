@@ -506,4 +506,3 @@ def test_alkalinity_removal_is_rejected(toy_scenario):
         match="alkalinity removal is not supported",
     ):
         preprocess_scenario(scenario)
-
