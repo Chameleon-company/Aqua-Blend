@@ -3,11 +3,13 @@ import type { AppError, FrontendErrorCategory } from "@/types/errors";
 /** Thrown by service adapters (mock or real) with a known category attached. */
 export class ServiceError extends Error {
   category: FrontendErrorCategory;
+  status?: number;
 
-  constructor(category: FrontendErrorCategory, message: string) {
+  constructor(category: FrontendErrorCategory, message: string, status?: number) {
     super(message);
     this.name = "ServiceError";
     this.category = category;
+    this.status = status;
   }
 }
 
@@ -17,7 +19,10 @@ export function toAppError(error: unknown): AppError {
     return { category: error.category, message: error.message, cause: error };
   }
 
-  if (error instanceof TypeError && /fetch|network/i.test(error.message)) {
+  if (
+    error instanceof TypeError &&
+    /fetch|network|load failed/i.test(error.message)
+  ) {
     return {
       category: "NETWORK_ERROR",
       message: "Could not reach the AquaBlend service. Check your connection and try again.",

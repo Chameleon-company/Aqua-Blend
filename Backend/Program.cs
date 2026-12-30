@@ -35,14 +35,19 @@ builder.Services.AddCors(options =>
 });
 
 var useInMemoryDatabase = builder.Environment.IsEnvironment("Testing");
-var inMemoryDatabaseName =
-    builder.Configuration.GetValue<string>("InMemoryDatabaseName")
-    ?? "AquaBlendTestDb";
 
-builder.Services.AddDbContext<AquaBlendDbContext>(options =>
+builder.Services.AddDbContext<AquaBlendDbContext>((serviceProvider, options) =>
 {
     if (useInMemoryDatabase)
     {
+        // Read the database name from the app's final configuration when the DbContext is
+        // created, not from builder.Configuration here. WebApplicationFactory applies a test
+        // factory's ConfigureAppConfiguration values after this line runs, so reading it
+        // eagerly always fell back to "AquaBlendTestDb" and every test class shared one
+        // database.
+        var inMemoryDatabaseName =
+            serviceProvider.GetRequiredService<IConfiguration>().GetValue<string>("InMemoryDatabaseName")
+            ?? "AquaBlendTestDb";
         options.UseInMemoryDatabase(inMemoryDatabaseName);
     }
     else

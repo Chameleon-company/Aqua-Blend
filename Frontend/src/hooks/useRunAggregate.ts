@@ -15,6 +15,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getRunAggregate } from "@/services/runApi";
 import { toAppError } from "@/services/errorMapping";
+import {
+  getPollingRetryDelay,
+  isRetryablePollingError,
+} from "@/services/pollingRetry";
 import { isTerminalWorkflowStatus } from "@/types/run";
 import type { RunAggregateDto } from "@/types/run";
 import type { AppError } from "@/types/errors";
@@ -52,6 +56,23 @@ export function useRunAggregate(runId: string): UseRunAggregateResult {
     // fetch, no error, and nothing in the console. A plain local flag avoids
     // that: each effect invocation only ever guards its own poll chain.
     let inFlight = false;
+    let retryCount = 0;
+
+    function clearScheduledPoll() {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+    }
+
+    function scheduleNextPoll(delay = POLL_INTERVAL_MS) {
+      if (cancelled) return;
+      clearScheduledPoll();
+      timeoutId = setTimeout(() => {
+        timeoutId = null;
+        void poll();
+      }, delay);
+    }
 
     async function poll() {
       if (inFlight) return;
@@ -59,26 +80,34 @@ export function useRunAggregate(runId: string): UseRunAggregateResult {
       try {
         const next = await getRunAggregate(runId);
         if (cancelled) return;
+        retryCount = 0;
         setData(next);
         setLoading(false);
         setError(undefined);
-        if (!isTerminalWorkflowStatus(next.run.status)) {
-          timeoutId = setTimeout(poll, POLL_INTERVAL_MS);
+        if (isTerminalWorkflowStatus(next.run.status)) {
+          clearScheduledPoll();
+        } else {
+          scheduleNextPoll();
         }
       } catch (err) {
         if (cancelled) return;
         setLoading(false);
         setError(toAppError(err));
+
+        if (isRetryablePollingError(err)) {
+          retryCount += 1;
+          scheduleNextPoll(
+            getPollingRetryDelay(retryCount, POLL_INTERVAL_MS),
+          );
+        }
       } finally {
         inFlight = false;
       }
     }
 
     triggerRef.current = () => {
-      if (timeoutId) {
-        clearTimeout(timeoutId);
-        timeoutId = null;
-      }
+      clearScheduledPoll();
+      retryCount = 0;
       void poll();
     };
 
@@ -86,7 +115,8 @@ export function useRunAggregate(runId: string): UseRunAggregateResult {
 
     return () => {
       cancelled = true;
-      if (timeoutId) clearTimeout(timeoutId);
+      clearScheduledPoll();
+      triggerRef.current = () => {};
     };
   }, [runId]);
 

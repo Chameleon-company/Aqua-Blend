@@ -93,7 +93,7 @@ async function throwFromErrorResponse(response: Response): Promise<never> {
 
   const category = mapStatusToCategory(response.status, body?.code);
   const message = body?.detail ?? body?.title ?? `Request failed with status ${response.status}.`;
-  throw new ServiceError(category, message);
+  throw new ServiceError(category, message, response.status);
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

@@ -29,7 +29,7 @@ For the purpose of the toy model, we are assuming linear blending.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import pyomo.environ as pyo
@@ -278,7 +278,13 @@ def _extract_solver_status(
         solver_status == SolverStatus.ok
         and termination_condition == TerminationCondition.optimal
     )
-    is_feasible = is_optimal or termination_condition == TerminationCondition.feasible
+    is_feasible = (
+        solver_status == SolverStatus.ok
+        and termination_condition in (
+            TerminationCondition.optimal,
+            TerminationCondition.feasible,
+        )
+    )
     status = str(termination_condition)
 
     objective_value: float | None = None
@@ -290,8 +296,12 @@ def _extract_solver_status(
             raise PostprocessingError(
                 "The solved model has no active Pyomo Objective component."
             ) from exc
-        if objective_value is not None:
-            objective_value = float(objective_value)
+        
+        if objective_value is None or not math.isfinite(objective_value):
+            raise PostprocessingError(
+                "Feasible solution has no finite objective value."
+            )
+        objective_value = float(objective_value)
 
     return status, is_feasible, is_optimal, objective_value
 
@@ -1064,6 +1074,47 @@ def postprocess_solution(
     solver_status, is_feasible, is_optimal, objective_value = _extract_solver_status(
         model, results
     )
+    if not is_feasible:
+        if results.solver.termination_condition != TerminationCondition.infeasible:
+            raise PostprocessingError(
+                f"Unsuccessful solver outcome: "
+                f"{results.solver.status}/{solver_status}."
+            )
+
+        warnings.append(
+            "The model is infeasible. Numeric summary values "
+            "are placeholders, not an optimised allocation or cost."
+        )
+
+    else:
+        for variable in model.component_data_objects(pyo.Var, active=True):
+            value = variable.value
+            if value is None or not math.isfinite(value):
+                raise PostprocessingError(
+                    f"Invalid decision value: {variable.name}."
+                )
+            
+            if (
+                variable.is_integer()
+                and abs(value - round(value)) > _SOLVER_TOLERANCE
+            ):
+                raise PostprocessingError(
+                    f"Non-integral decision value: {variable.name}."
+                )
+
+            if (
+                (
+                    variable.lb is not None
+                    and value < variable.lb - _SOLVER_TOLERANCE
+                )
+                or (
+                    variable.ub is not None
+                    and value > variable.ub + _SOLVER_TOLERANCE
+                )
+            ):
+                raise PostprocessingError(
+                    f"Decision bound violated: {variable.name}."
+                )
 
     variables = _build_solver_variables(model, is_feasible)
 
@@ -1097,9 +1148,30 @@ def postprocess_solution(
         warnings,
     )
 
-    output_consistency = _run_output_consistency_checks(
-        parameters, sources, plants, demand_zones, flows, quality, summary, warnings
-    )
+    if is_feasible:
+        output_consistency = _run_output_consistency_checks(
+            parameters,
+            sources,
+            plants,
+            demand_zones,
+            flows,
+            quality,
+            summary,
+            warnings,
+        )
+    else:
+        summary = replace(
+            summary,
+            costs=replace(
+                summary.costs,
+                cost_reconciles=False,
+            ),
+        )
+        output_consistency = OutputValidation(
+            status="NOT_RUN",
+            tolerance=_SOLVER_TOLERANCE,
+            checks=(),
+        )
 
     solver = SolverSummary(
         status=solver_status,
@@ -1116,7 +1188,10 @@ def postprocess_solution(
         output_consistency=output_consistency,
     )
 
-    binding_constraints_summary = _build_binding_constraints_summary(sources, quality, flows)
+    binding_constraints_summary = (
+        _build_binding_constraints_summary(sources, quality, flows)
+    if is_feasible
+    else ())
 
     return SolvedScenario(
         schema_version=schema_version,

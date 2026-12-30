@@ -63,11 +63,46 @@ public class WaterSourceService
             Provenance = dto.Provenance,
         };
 
-        _context.WaterSources.Add(source);
-        await _context.SaveChangesAsync();
+        // Two saves (one for the database Id, one for the ExternalId) in one transaction,
+        // so a blank ExternalId is never committed. ExternalId is unique: without this,
+        // two sources created at the same moment can both briefly hold "" and the second
+        // insert fails. Same pattern as RunService.CreateRunAsync.
+        var isRelational = _context.Database.IsRelational();
+        var transaction = isRelational ? await _context.Database.BeginTransactionAsync() : null;
 
-        source.ExternalId = $"SRC_{source.Id:D3}";
-        await _context.SaveChangesAsync();
+        try
+        {
+            _context.WaterSources.Add(source);
+            await _context.SaveChangesAsync();
+
+            source.ExternalId = $"SRC_{source.Id:D3}";
+            await _context.SaveChangesAsync();
+
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync();
+            }
+        }
+        catch
+        {
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync();
+            }
+            else if (source.Id != 0)
+            {
+                // Non-relational (test) provider: Rollback does not undo SaveChanges,
+                // so remove the partly created row explicitly.
+                _context.WaterSources.Remove(source);
+                await _context.SaveChangesAsync();
+            }
+
+            throw;
+        }
+        finally
+        {
+            transaction?.Dispose();
+        }
 
         return ToDto(source);
     }

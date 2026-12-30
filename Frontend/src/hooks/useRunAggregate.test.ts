@@ -11,6 +11,12 @@ import { getRunAggregate } from "@/services/runApi";
 
 const mockedGetRunAggregate = vi.mocked(getRunAggregate);
 
+async function advanceTime(milliseconds: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(milliseconds);
+  });
+}
+
 function makeAggregate(status: string): RunAggregateDto {
   return {
     run: {
@@ -99,6 +105,47 @@ describe("useRunAggregate", () => {
       await vi.advanceTimersByTimeAsync(5000);
     });
     expect(mockedGetRunAggregate.mock.calls.length).toBeGreaterThan(callsAfterFirst);
+  });
+
+  it("retries transient failures with progressively longer delays", async () => {
+    mockedGetRunAggregate
+      .mockRejectedValueOnce(new TypeError("Load failed"))
+      .mockRejectedValueOnce(new TypeError("Network error"))
+      .mockRejectedValueOnce(new TypeError("Network error"))
+      .mockResolvedValueOnce(makeAggregate("queued"));
+
+    const { result, unmount } = renderHook(() =>
+      useRunAggregate("RUN-1"),
+    );
+
+    await advanceTime(0);
+
+    expect(mockedGetRunAggregate).toHaveBeenCalledTimes(1);
+    expect(result.current.error).toBeDefined();
+
+    const retryDelays = [5000, 10000, 20000];
+
+    for (let index = 0; index < retryDelays.length; index += 1) {
+      const callsBeforeRetry = mockedGetRunAggregate.mock.calls.length;
+      const delay = retryDelays[index];
+
+      await advanceTime(delay - 1);
+      expect(mockedGetRunAggregate).toHaveBeenCalledTimes(callsBeforeRetry);
+
+      await advanceTime(1);
+      expect(mockedGetRunAggregate).toHaveBeenCalledTimes(
+        callsBeforeRetry + 1,
+      );
+
+      if (index < retryDelays.length - 1) {
+        expect(result.current.error).toBeDefined();
+      }
+    }
+
+    expect(result.current.data?.run.status).toBe("queued");
+    expect(result.current.error).toBeUndefined();
+
+    unmount();
   });
 
   it("does not overlap requests: only one fetch is in flight at a time", async () => {

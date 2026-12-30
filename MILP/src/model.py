@@ -36,7 +36,7 @@ load-based removal costs.
 from __future__ import annotations
 
 import pyomo.environ as pyo
-from pyomo.opt import TerminationCondition
+from pyomo.opt import TerminationCondition, SolverStatus
 from src.preprocessing import ModelParameters
 
 SOLVER = "appsi_highs"
@@ -99,6 +99,25 @@ def define_variables(m: pyo.ConcreteModel) -> None:
     # Contaminant load remaining after stage i
     m.l = pyo.Var(m.TPI, domain=pyo.NonNegativeReals)
 
+def fix_unused_removal_activations(
+    m: pyo.ConcreteModel,
+    p: ModelParameters,
+) -> None:
+    """Fix processes that cannot remove any load to inactive."""
+
+    capable = {
+        (t, r)
+        for t, r, quality in m.TRP
+        if (
+            p.removal_max_fraction[t, r, quality]
+            * p.inlet_quality_ub[t, quality]
+            * p.plant_max_throughput[t]
+        ) > 0
+    }
+
+    for t, r in m.TR:
+        if (t, r) not in capable:
+            m.sigma[t, r].fix(0)
 
 def set_constraints(m: pyo.ConcreteModel, p: ModelParameters) -> None:
     """Add demand, capacity, flow-balance, link and quality constraints."""
@@ -510,6 +529,7 @@ def build_model(p: ModelParameters) -> pyo.ConcreteModel:
     model = pyo.ConcreteModel(name="aquablend")
     define_sets(model, p)
     define_variables(model)
+    fix_unused_removal_activations(model, p)
     set_constraints(model, p)
     set_objective(model, p)
     return model
@@ -556,7 +576,10 @@ def solve(
     termination = results.solver.termination_condition
 
     # Load variable values only when an optimal solution exists.
-    if termination == TerminationCondition.optimal:
+    if results.solver.status == SolverStatus.ok and termination in (
+        TerminationCondition.optimal,
+        TerminationCondition.feasible,
+    ):
         model.solutions.load_from(results)
 
     return model, results

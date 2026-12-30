@@ -1,11 +1,16 @@
 """Integration tests for the Pyomo and HiGHS solver."""
-
 from __future__ import annotations
+
+from dataclasses import replace
+from types import SimpleNamespace
 
 import pyomo.environ as pyo
 import pytest
 from pyomo.opt import TerminationCondition
 from src.model import solve
+from src.pipeline import _model_has_loaded_values
+from src.postprocessing import postprocess_solution
+from src.contracts.solved_data import InputValidationPolicy, LoaderValidation
 from src.preprocessing import ModelParameters
 
 
@@ -106,6 +111,7 @@ def test_solve_reports_infeasible_model() -> None:
 
     assert model is not None
     assert results.solver.termination_condition == TerminationCondition.infeasible
+    assert all(variable.value is None for variable in model.component_data_objects(pyo.Var))
 
 
 def test_solver_uses_second_source_when_first_reaches_capacity() -> None:
@@ -121,3 +127,50 @@ def test_solver_uses_second_source_when_first_reaches_capacity() -> None:
     assert pyo.value(model.b["S2", "T1"]) == pytest.approx(10.0)
 
     assert pyo.value(model.c["T1", "Z1"]) == pytest.approx(50.0)
+
+@pytest.mark.parametrize("fraction", [0.0, 0.5])
+def test_removal_activation_with_or_without_capability(fraction):
+    parameters = replace(
+        make_parameters(),
+        removal_processes_by_plant={"T1": ("R1",)},
+        removal_process_order={("T1", "turbidity"): ("R1",)},
+        removal_stage_index={("T1", "R1", "turbidity"): 1},
+        removal_stage_count={("T1", "turbidity"): 1},
+        removal_max_fraction={("T1", "R1", "turbidity"): fraction},
+        removal_fixed_cost={("T1", "R1"): 0.0},
+        removal_unit_cost={("T1", "R1", "turbidity"): 0.0},
+    )
+
+    model, results = solve(parameters)
+    assert results.solver.termination_condition == TerminationCondition.optimal
+    assert model.sigma["T1", "R1"].fixed == (fraction == 0.0)
+    if fraction == 0.0:
+        assert model.sigma["T1", "R1"].value == 0
+
+    assert _model_has_loaded_values(model)
+    assert pyo.value(model.total_cost) == pytest.approx(60.0)
+
+def test_postprocessing_returns_infeasible_result():
+    parameters = make_parameters(demand=70.0)
+    model, results = solve(parameters)
+    scenario = SimpleNamespace(
+        scenario_id=parameters.scenario_id,
+        status="ready",
+        sources=(),
+        quality_limits={"parameters": {}},
+        input_validation_policy=InputValidationPolicy(True, True, True, True),
+        loader_validation=LoaderValidation("PASSED", True, (), ())
+    )
+
+    # Stale values must not be interpreted as a valid solution.
+    model.a["S1"].set_value(30.0)
+    solved = postprocess_solution(scenario, parameters, model, results)
+
+    assert solved.solver.status == "infeasible"
+    assert not solved.solver.is_feasible
+    assert not solved.solver.is_optimal
+    assert solved.solver.objective_value is None
+    assert solved.summary.total_delivered_ml_per_day == 0.0
+    assert solved.summary.total_withdrawal_ml_per_day == 0.0
+    assert not solved.summary.costs.cost_reconciles
+    assert solved.validation.output_consistency.status == "NOT_RUN"
