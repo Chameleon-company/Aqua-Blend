@@ -657,6 +657,52 @@ def test_inlet_quality_limit_uses_flow_weighted_blend(
     assert quality_load / total_flow == pytest.approx(5.0)
 
 
+
+
+def test_valid_alkalinity_blend_without_removal(parameters):
+    """Valid alkalinity blending remains feasible without removal."""
+    params = replace(
+        without_removal(parameters),
+        demand_by_zone={"Z1": 30.0},
+        quality_parameter_ids=("alkalinity",),
+        source_quality={
+            ("S1", "alkalinity"): 60.0,
+            ("S2", "alkalinity"): 20.0,
+        },
+        source_unit_cost={"S1": 2.0, "S2": 1.0},
+        source_fixed_cost={"S1": 0.0, "S2": 0.0},
+        source_max_withdrawal={"S1": 30.0, "S2": 30.0},
+        source_plant_link_capacity={
+            ("S1", "T1"): 30.0,
+            ("S2", "T1"): 30.0,
+        },
+        quality_lower_bound={"alkalinity": 40.0},
+        quality_upper_bound={"alkalinity": 70.0},
+        inlet_quality_lb={("T1", "alkalinity"): 0.0},
+        inlet_quality_ub={("T1", "alkalinity"): 70.0},
+        removal_process_order={("T1", "alkalinity"): ()},
+        removal_stage_count={("T1", "alkalinity"): 0},
+        quality_units={"alkalinity": "mg/L CaCO3"},
+    )
+
+    model, results = solve(params)
+
+    assert results.solver.termination_condition == pyo.TerminationCondition.optimal
+    assert len(model.TRP) == 0
+
+    assert pyo.value(model.b["S1", "T1"]) == pytest.approx(15.0)
+    assert pyo.value(model.b["S2", "T1"]) == pytest.approx(15.0)
+
+    total_flow = sum(pyo.value(model.b[s, "T1"]) for s in model.S)
+    quality_load = sum(
+        params.source_quality[s, "alkalinity"] * pyo.value(model.b[s, "T1"])
+        for s in model.S
+    )
+
+    assert total_flow == pytest.approx(30.0)
+    assert quality_load / total_flow == pytest.approx(40.0)
+
+
 # pH Regression Tests
 # Regression tests for the previous pH scaling issue.
 # Hydrogen-ion concentrations are expressed in nmol/L to avoid solver tolerance problems.
