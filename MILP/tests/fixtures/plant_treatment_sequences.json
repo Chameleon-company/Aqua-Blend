@@ -1,0 +1,54 @@
+{
+  "description": "Synthetic plant treatment fixtures for Task 3 validation",
+  "plants": [
+    {
+      "plant_id": "test_plant_1",
+      "data_status": "synthetic",
+      "expected_process_order": [
+        "sedimentation",
+        "filtration"
+      ],
+      "removal_processes": [
+        {
+          "process_id": "sedimentation",
+          "fixed_cost_per_day": 100.0,
+          "acts_on": {
+            "turbidity": {
+              "max_removal_fraction": 0.5,
+              "unit_cost": 0.1
+            }
+          }
+        },
+        {
+          "process_id": "filtration",
+          "fixed_cost_per_day": 150.0,
+          "acts_on": {
+            "turbidity": {
+              "max_removal_fraction": 0.6,
+              "unit_cost": 0.2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "plant_id": "test_plant_2",
+      "data_status": "synthetic",
+      "expected_process_order": [
+        "filtration"
+      ],
+      "removal_processes": [
+        {
+          "process_id": "filtration",
+          "fixed_cost_per_day": 120.0,
+          "acts_on": {
+            "turbidity": {
+              "max_removal_fraction": 0.7,
+              "unit_cost": 0.15
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
